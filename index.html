@@ -9,34 +9,35 @@
 </head>
 <body>
 
-<!-- Обои -->
 <div id="wallpaper"></div>
 
-<!-- Экран входа -->
+<!-- Вход -->
 <section class="screen" id="authScreen">
   <div class="glass auth-box">
     <h1 class="logo">WexHaD</h1>
-    <p class="muted">Вход в аккаунт</p>
-    <input id="authNick" placeholder="Ник" maxlength="20">
+    <p class="muted">Создайте аккаунт</p>
+    <input id="authNick" placeholder="Имя (например, Макс)" maxlength="20">
+    <input id="authUser" placeholder="Юзернейм (@maks)" maxlength="20">
     <input id="authMail" placeholder="Почта" type="email">
     <button id="authBtn" class="btn-primary">Войти</button>
-    <p class="hint">Данные пока сохраняются только на этом телефоне</p>
+    <p class="hint">Пока сохраняется только на этом телефоне</p>
   </div>
 </section>
 
 <!-- Главное приложение -->
 <section class="screen hidden" id="appScreen">
 
-  <!-- Вкладка: Чаты -->
+  <!-- Чаты -->
   <div class="tab" id="tabChats">
     <header class="glass top-bar">
       <h2>Чаты</h2>
-      <button class="icon-btn" id="newChatBtn">＋</button>
+      <button class="icon-btn" id="searchBtn" title="Поиск">🔍</button>
+      <button class="icon-btn" id="newChatBtn" title="Новый">＋</button>
     </header>
     <div class="list" id="chatList"></div>
   </div>
 
-  <!-- Вкладка: Папки -->
+  <!-- Папки -->
   <div class="tab hidden" id="tabFolders">
     <header class="glass top-bar">
       <h2>Папки</h2>
@@ -45,12 +46,16 @@
     <div class="list" id="folderList"></div>
   </div>
 
-  <!-- Вкладка: Профиль -->
+  <!-- Профиль -->
   <div class="tab hidden" id="tabProfile">
     <header class="glass top-bar"><h2>Профиль</h2></header>
     <div class="profile">
       <div class="avatar big" id="profileAvatar"></div>
-      <input id="profileNick" placeholder="Ник">
+      <label class="muted">Имя</label>
+      <input id="profileNick" placeholder="Имя">
+      <label class="muted">Юзернейм</label>
+      <input id="profileUser" placeholder="@username">
+      <label class="muted">Почта</label>
       <input id="profileMail" placeholder="Почта" type="email">
       <label class="btn-secondary">
         Загрузить аватар
@@ -60,46 +65,30 @@
     </div>
   </div>
 
-  <!-- Вкладка: Настройки -->
+  <!-- Настройки -->
   <div class="tab hidden" id="tabSettings">
     <header class="glass top-bar"><h2>Настройки</h2></header>
     <div class="settings">
       <div class="glass block">
         <h3>Тема</h3>
-        <div class="themes">
-          <button class="theme-chip" data-theme="midnight" style="background:linear-gradient(135deg,#0b1020,#1a2650)">Полночь</button>
-          <button class="theme-chip" data-theme="ocean" style="background:linear-gradient(135deg,#043b5c,#0ea5e9)">Океан</button>
-          <button class="theme-chip" data-theme="sunset" style="background:linear-gradient(135deg,#ff6a3d,#ffb037)">Закат</button>
-          <button class="theme-chip" data-theme="forest" style="background:linear-gradient(135deg,#0f3d2e,#2bb673)">Лес</button>
-          <button class="theme-chip" data-theme="candy" style="background:linear-gradient(135deg,#ff5f9e,#a16bff)">Карамель</button>
-        </div>
+        <div class="themes" id="themesBox"></div>
       </div>
       <div class="glass block">
         <h3>Обои</h3>
-        <label class="btn-secondary">
-          Загрузить свои
+        <label class="btn-secondary">Загрузить свои
           <input type="file" id="wallpaperInput" accept="image/*" hidden>
         </label>
         <button class="btn-secondary" id="resetWallpaper">Сбросить</button>
       </div>
-    </div>
-  </div>
-
-  <!-- Экран чата (поверх) -->
-  <div class="chat-view hidden" id="chatView">
-    <header class="glass top-bar">
-      <button class="icon-btn" id="backBtn">‹</button>
-      <div class="avatar sm" id="chatAvatar"></div>
-      <div class="chat-title">
-        <div id="chatName"></div>
-        <small class="muted">онлайн</small>
+      <div class="glass block">
+        <h3>Размер текста: <span id="fontSizeVal">16</span>px</h3>
+        <input type="range" id="fontSize" min="12" max="22" step="1">
       </div>
-    </header>
-    <div class="messages" id="messages"></div>
-    <form class="glass composer" id="form">
-      <input id="input" placeholder="Сообщение..." autocomplete="off">
-      <button class="icon-btn send">➤</button>
-    </form>
+      <div class="glass block row-between">
+        <h3>Уведомления</h3>
+        <label class="switch"><input type="checkbox" id="notifToggle"><span></span></label>
+      </div>
+    </div>
   </div>
 
   <!-- Нижняя навигация -->
@@ -110,6 +99,78 @@
     <button class="nav-btn" data-tab="Settings">⚙️<span>Настройки</span></button>
   </nav>
 </section>
+
+<!-- Экран чата -->
+<section class="screen chat-screen hidden" id="chatScreen">
+  <header class="glass top-bar">
+    <button class="icon-btn" id="backBtn">‹</button>
+    <div class="avatar sm" id="chatAvatar"></div>
+    <div class="chat-title">
+      <div id="chatName"></div>
+      <small class="muted" id="chatSub">онлайн</small>
+    </div>
+    <button class="icon-btn" id="chatMenuBtn">⋮</button>
+  </header>
+  <div class="messages" id="messages"></div>
+
+  <!-- Панель реакций/меню сообщения -->
+  <div class="msg-menu hidden" id="msgMenu">
+    <div class="glass reactions">
+      <button data-r="❤️">❤️</button>
+      <button data-r="👍">👍</button>
+      <button data-r="😂">😂</button>
+      <button data-r="😮">😮</button>
+      <button data-r="😢">😢</button>
+      <button data-r="🔥">🔥</button>
+    </div>
+    <div class="glass actions-list">
+      <button data-a="forward">↪ Переслать</button>
+      <button data-a="copy">📋 Копировать</button>
+      <button data-a="delete">🗑 Удалить</button>
+    </div>
+  </div>
+
+  <form class="glass composer" id="form">
+    <label class="icon-btn" title="Фото">📎
+      <input type="file" id="photoInput" accept="image/*" hidden>
+    </label>
+    <input id="input" placeholder="Сообщение..." autocomplete="off">
+    <button type="button" class="icon-btn" id="voiceBtn" title="Голосовое">🎤</button>
+    <button class="icon-btn send" id="sendBtn">➤</button>
+  </form>
+</section>
+
+<!-- Модалка выбора иконки папки -->
+<div class="modal hidden" id="iconModal">
+  <div class="glass modal-box">
+    <h3>Иконка папки</h3>
+    <div class="icons-grid" id="iconsGrid"></div>
+    <button class="btn-secondary" id="closeIconModal">Закрыть</button>
+  </div>
+</div>
+
+<!-- Модалка пересылки -->
+<div class="modal hidden" id="forwardModal">
+  <div class="glass modal-box">
+    <h3>Переслать в чат</h3>
+    <div class="list" id="forwardList"></div>
+    <button class="btn-secondary" id="closeForward">Отмена</button>
+  </div>
+</div>
+
+<!-- Модалка нового чата/группы/канала -->
+<div class="modal hidden" id="newModal">
+  <div class="glass modal-box">
+    <h3>Создать</h3>
+    <button class="btn-secondary" data-type="chat">💬 Личный чат</button>
+    <button class="btn-secondary" data-type="group">👥 Группа</button>
+    <button class="btn-secondary" data-type="channel">📣 Канал</button>
+    <button class="btn-secondary" id="closeNew">Отмена</button>
+  </div>
+</div>
+
+<!-- Тосты -->
+<div id="toast" class="toast hidden"></div>
 
 <script type="module" src="app.js"></script>
 </body>
