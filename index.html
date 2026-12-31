@@ -1,26 +1,116 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>WexHaD</title>
-  <link rel="stylesheet" href="style.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1020">
+<title>WexHaD</title>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <main id="app">
-    <aside>
-      <h1>WexHaD</h1>
-      <ul id="chatList"></ul>
-    </aside>
-    <section>
-      <header id="chatTitle"></header>
-      <div id="messages"></div>
-      <form id="form">
-        <input id="input" placeholder="Сообщение..." autocomplete="off">
-        <button>➤</button>
-      </form>
-    </section>
-  </main>
-  <script type="module" src="app.js"></script>
+
+<!-- Обои -->
+<div id="wallpaper"></div>
+
+<!-- Экран входа -->
+<section class="screen" id="authScreen">
+  <div class="glass auth-box">
+    <h1 class="logo">WexHaD</h1>
+    <p class="muted">Вход в аккаунт</p>
+    <input id="authNick" placeholder="Ник" maxlength="20">
+    <input id="authMail" placeholder="Почта" type="email">
+    <button id="authBtn" class="btn-primary">Войти</button>
+    <p class="hint">Данные пока сохраняются только на этом телефоне</p>
+  </div>
+</section>
+
+<!-- Главное приложение -->
+<section class="screen hidden" id="appScreen">
+
+  <!-- Вкладка: Чаты -->
+  <div class="tab" id="tabChats">
+    <header class="glass top-bar">
+      <h2>Чаты</h2>
+      <button class="icon-btn" id="newChatBtn">＋</button>
+    </header>
+    <div class="list" id="chatList"></div>
+  </div>
+
+  <!-- Вкладка: Папки -->
+  <div class="tab hidden" id="tabFolders">
+    <header class="glass top-bar">
+      <h2>Папки</h2>
+      <button class="icon-btn" id="newFolderBtn">＋</button>
+    </header>
+    <div class="list" id="folderList"></div>
+  </div>
+
+  <!-- Вкладка: Профиль -->
+  <div class="tab hidden" id="tabProfile">
+    <header class="glass top-bar"><h2>Профиль</h2></header>
+    <div class="profile">
+      <div class="avatar big" id="profileAvatar"></div>
+      <input id="profileNick" placeholder="Ник">
+      <input id="profileMail" placeholder="Почта" type="email">
+      <label class="btn-secondary">
+        Загрузить аватар
+        <input type="file" id="avatarInput" accept="image/*" hidden>
+      </label>
+      <button class="btn-danger" id="logoutBtn">Выйти</button>
+    </div>
+  </div>
+
+  <!-- Вкладка: Настройки -->
+  <div class="tab hidden" id="tabSettings">
+    <header class="glass top-bar"><h2>Настройки</h2></header>
+    <div class="settings">
+      <div class="glass block">
+        <h3>Тема</h3>
+        <div class="themes">
+          <button class="theme-chip" data-theme="midnight" style="background:linear-gradient(135deg,#0b1020,#1a2650)">Полночь</button>
+          <button class="theme-chip" data-theme="ocean" style="background:linear-gradient(135deg,#043b5c,#0ea5e9)">Океан</button>
+          <button class="theme-chip" data-theme="sunset" style="background:linear-gradient(135deg,#ff6a3d,#ffb037)">Закат</button>
+          <button class="theme-chip" data-theme="forest" style="background:linear-gradient(135deg,#0f3d2e,#2bb673)">Лес</button>
+          <button class="theme-chip" data-theme="candy" style="background:linear-gradient(135deg,#ff5f9e,#a16bff)">Карамель</button>
+        </div>
+      </div>
+      <div class="glass block">
+        <h3>Обои</h3>
+        <label class="btn-secondary">
+          Загрузить свои
+          <input type="file" id="wallpaperInput" accept="image/*" hidden>
+        </label>
+        <button class="btn-secondary" id="resetWallpaper">Сбросить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Экран чата (поверх) -->
+  <div class="chat-view hidden" id="chatView">
+    <header class="glass top-bar">
+      <button class="icon-btn" id="backBtn">‹</button>
+      <div class="avatar sm" id="chatAvatar"></div>
+      <div class="chat-title">
+        <div id="chatName"></div>
+        <small class="muted">онлайн</small>
+      </div>
+    </header>
+    <div class="messages" id="messages"></div>
+    <form class="glass composer" id="form">
+      <input id="input" placeholder="Сообщение..." autocomplete="off">
+      <button class="icon-btn send">➤</button>
+    </form>
+  </div>
+
+  <!-- Нижняя навигация -->
+  <nav class="glass bottom-nav" id="bottomNav">
+    <button class="nav-btn active" data-tab="Chats">💬<span>Чаты</span></button>
+    <button class="nav-btn" data-tab="Folders">📁<span>Папки</span></button>
+    <button class="nav-btn" data-tab="Profile">👤<span>Профиль</span></button>
+    <button class="nav-btn" data-tab="Settings">⚙️<span>Настройки</span></button>
+  </nav>
+</section>
+
+<script type="module" src="app.js"></script>
 </body>
 </html>
