@@ -16,15 +16,31 @@
 <section class="screen" id="authScreen">
   <div class="glass auth-box">
     <h1 class="logo">WexHaD</h1>
-    <p class="muted">Вход или регистрация</p>
+    <p class="muted" id="authTitle">Регистрация</p>
 
-    <input id="authNick" placeholder="Имя" maxlength="20">
-    <input id="authUser" placeholder="Юзернейм (@maks)" maxlength="20">
-    <input id="authMail" placeholder="Почта" type="email">
+    <div id="registerFields">
+      <input id="authNick" placeholder="Имя" maxlength="20">
+      <input id="authUser" placeholder="Юзернейм (@maks)" maxlength="20">
+    </div>
 
-    <button id="authBtn" class="btn-primary">Получить код</button>
+    <input id="authMail" placeholder="Почта" type="email" autocomplete="email">
 
-    <p class="hint">На почту придёт шестизначный код</p>
+    <input
+      id="authPassword"
+      placeholder="Пароль"
+      type="password"
+      autocomplete="new-password"
+    >
+
+    <button id="authBtn" class="btn-primary">
+      Зарегистрироваться
+    </button>
+
+    <button id="authModeBtn" class="btn-secondary" type="button">
+      Уже есть аккаунт? Войти
+    </button>
+
+    <p class="hint" id="authHint">Создай аккаунт WexHaD</p>
   </div>
 </section>
 
