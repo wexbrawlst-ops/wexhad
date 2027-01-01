@@ -1,6 +1,4 @@
-window.onerror = function(message, source, line) {
-  alert("Ошибка: " + message + "\nСтрока: " + line);
-};
+
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const supabase = createClient(
@@ -926,4 +924,143 @@ function renderProfile() {
     av.style.backgroundImage = `url(${user.avatar})`;
     av.textContent = "";
   } else {
-    av.st
+    av.style.backgroundImage = "";
+    av.textContent = initials(user?.nick);
+  }
+}
+
+$("profileNick").oninput = e => {
+  if (!user) return;
+  user.nick = e.target.value;
+  save();
+};
+
+$("profileUser").oninput = e => {
+  if (!user) return;
+  user.username = e.target.value.replace(/^@/, "");
+  save();
+};
+
+$("profileMail").oninput = e => {
+  if (!user) return;
+  user.mail = e.target.value;
+  save();
+};
+
+$("avatarInput").onchange = e => {
+  if (!user) return;
+
+  fileToDataURL(e.target.files[0], url => {
+    user.avatar = url;
+    save();
+    renderProfile();
+  });
+};
+
+// --- Настройки ---
+$("fontSize").oninput = e => {
+  settings.fontSize = +e.target.value;
+
+  $("fontSizeVal").textContent = settings.fontSize;
+
+  document.body.style.setProperty(
+    "--fs",
+    settings.fontSize + "px"
+  );
+
+  save();
+};
+
+$("notifToggle").onchange = async e => {
+  if (e.target.checked) {
+    if (!("Notification" in window)) {
+      toast("Ваш браузер не поддерживает уведомления");
+      e.target.checked = false;
+      return;
+    }
+
+    const p = await Notification.requestPermission();
+
+    if (p !== "granted") {
+      toast("Разрешение отклонено");
+      e.target.checked = false;
+      return;
+    }
+  }
+
+  settings.notif = e.target.checked;
+  save();
+};
+
+function notify(title, body) {
+  if (!settings.notif || Notification.permission !== "granted") return;
+
+  try {
+    new Notification(title, { body });
+  } catch {}
+}
+
+$("wallpaperInput").onchange = e => {
+  fileToDataURL(e.target.files[0], url => {
+    settings.wallpaper = url;
+    save();
+    applyWallpaper(url);
+  });
+};
+
+$("resetWallpaper").onclick = () => {
+  settings.wallpaper = null;
+  save();
+  applyWallpaper(null);
+};
+
+// --- Запуск приложения ---
+function renderAll() {
+  renderChats();
+  renderFolders();
+  renderProfile();
+  renderThemes();
+}
+
+async function startApp() {
+  showAuth();
+
+  const { data, error } = await supabase.auth.getSession();
+
+  if (error) {
+    console.error(error);
+    return toast("Ошибка подключения к аккаунту");
+  }
+
+  const sessionUser = data.session?.user;
+
+  if (!sessionUser) return;
+
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("*")
+    .eq("id", sessionUser.id)
+    .maybeSingle();
+
+  if (profileError) {
+    console.error(profileError);
+    return toast("Ошибка загрузки профиля");
+  }
+
+  if (!profile) {
+    return toast("Профиль не найден. Войдите заново.");
+  }
+
+  user = {
+    id: sessionUser.id,
+    nick: profile.nick,
+    username: profile.username,
+    mail: sessionUser.email,
+    avatar: profile.avatar_url || null
+  };
+
+  save();
+  showApp();
+}
+
+startApp();
