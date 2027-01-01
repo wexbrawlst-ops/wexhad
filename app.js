@@ -20,10 +20,10 @@ let mediaRecorder = null;
 let audioChunks = [];
 let recordingInterval = null;
 let recordingSeconds = 0;
-let userPresenceMap = new Map(); // userId -> { online: boolean, lastSeen: timestamp }
+let userPresenceMap = new Map();
 let isUserBlocked = false;
-let userGiftMap = new Map(); // userId -> gift_id (equipped)
-let activeInterlocutorId = null; // direct chat partner's id
+let userGiftMap = new Map();
+let activeInterlocutorId = null;
 
 // WellTon Catalogue
 const WELLTON_CATALOGUE = [
@@ -93,32 +93,48 @@ const BUBBLE_PRESETS = {
 };
 
 /* =========================================================
-   INITIALIZATION & AUTH
+   INITIALIZATION (FIXED FOR F5 / CACHE)
    ========================================================= */
-document.addEventListener('DOMContentLoaded', async () => {
+function bootstrapApp() {
   initCustomBubbles();
   setupEventListeners();
   checkSession();
-});
+}
+
+// Запуск без потери события при F5 (если DOM уже готов)
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', bootstrapApp);
+} else {
+  bootstrapApp();
+}
 
 async function checkSession() {
-  const { data: { session } } = await supabase.auth.getSession();
-  if (session) {
-    currentUser = session.user;
-    showMainScreen();
-  } else {
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session && session.user) {
+      currentUser = session.user;
+      showMainScreen();
+    } else {
+      showAuthScreen();
+    }
+  } catch (e) {
+    console.error('Check session error:', e);
     showAuthScreen();
   }
 }
 
 function showAuthScreen() {
-  document.getElementById('auth-screen').style.display = 'flex';
-  document.getElementById('main-screen').style.display = 'none';
+  const authScreen = document.getElementById('auth-screen');
+  const mainScreen = document.getElementById('main-screen');
+  if (authScreen) authScreen.style.display = 'flex';
+  if (mainScreen) mainScreen.style.display = 'none';
 }
 
 async function showMainScreen() {
-  document.getElementById('auth-screen').style.display = 'none';
-  document.getElementById('main-screen').style.display = 'flex';
+  const authScreen = document.getElementById('auth-screen');
+  const mainScreen = document.getElementById('main-screen');
+  if (authScreen) authScreen.style.display = 'none';
+  if (mainScreen) mainScreen.style.display = 'flex';
   
   await loadMyProfile();
   await loadChats();
@@ -137,6 +153,9 @@ function setupEventListeners() {
   // Auth Tabs
   document.getElementById('tab-login')?.addEventListener('click', () => setAuthMode(false));
   document.getElementById('tab-register')?.addEventListener('click', () => setAuthMode(true));
+  
+  // Кнопка и отправка формы авторизации
+  document.getElementById('btn-auth-submit')?.addEventListener('click', handleAuth);
   document.getElementById('auth-form')?.addEventListener('submit', handleAuth);
 
   // Modals close buttons
@@ -154,7 +173,7 @@ function setupEventListeners() {
 
   // Folder buttons
   document.querySelectorAll('.folder-btn[data-folder]').forEach(btn => {
-    btn.addEventListener('click', (e) => {
+    btn.addEventListener('click', () => {
       document.querySelectorAll('.folder-btn[data-folder]').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       filterChatsByFolder(btn.getAttribute('data-folder'));
@@ -276,66 +295,87 @@ function setAuthMode(register) {
   document.getElementById('auth-error').style.display = 'none';
 }
 
-async function handleAuth() {
+async function handleAuth(e) {
+  if (e) {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
   const email = document.getElementById('auth-email').value.trim();
   const password = document.getElementById('auth-password').value;
   const nick = document.getElementById('auth-nick').value.trim();
   const username = document.getElementById('auth-username').value.trim().toLowerCase();
   const errEl = document.getElementById('auth-error');
+  const submitBtn = document.getElementById('btn-auth-submit');
+  const submitText = submitBtn?.querySelector('span');
+
   errEl.style.display = 'none';
 
-  if (!email || !password) return;
+  if (!email || !password) {
+    errEl.textContent = 'Пожалуйста, заполните почту и пароль';
+    errEl.style.display = 'block';
+    return;
+  }
 
-  if (isRegisterTab) {
-    if (!nick || !username) {
-      errEl.textContent = 'Пожалуйста, заполните имя и юзернейм';
-      errEl.style.display = 'block';
-      return;
-    }
+  if (submitBtn) submitBtn.disabled = true;
+  if (submitText) submitText.textContent = isRegisterTab ? 'Регистрация...' : 'Вход...';
 
-    const { data: userByUname } = await supabase.from('profiles').select('id').eq('username', username).maybeSingle();
-    if (userByUname) {
-      errEl.textContent = 'Этот юзернейм уже занят!';
-      errEl.style.display = 'block';
-      return;
-    }
+  try {
+    if (isRegisterTab) {
+      if (!nick || !username) {
+        errEl.textContent = 'Пожалуйста, заполните имя и юзернейм';
+        errEl.style.display = 'block';
+        return;
+      }
 
-    const { data, error } = await supabase.auth.signUp({ email, password });
-    if (error) {
-      errEl.textContent = error.message;
-      errEl.style.display = 'block';
-      return;
-    }
+      const { data: userByUname } = await supabase.from('profiles').select('id').eq('username', username).maybeSingle();
+      if (userByUname) {
+        errEl.textContent = 'Этот юзернейм уже занят!';
+        errEl.style.display = 'block';
+        return;
+      }
 
-    if (data.user) {
-      // Create profile with is_discoverable = false by default
-      const defaultAvatar = `https://api.dicebear.com/7.x/bottts/svg?seed=${username}`;
-      await supabase.from('profiles').upsert({
-        id: data.user.id,
-        nick,
-        username,
-        avatar_url: defaultAvatar,
-        is_discoverable: false
-      });
+      const { data, error } = await supabase.auth.signUp({ email, password });
+      if (error) {
+        errEl.textContent = error.message;
+        errEl.style.display = 'block';
+        return;
+      }
 
-      // Create wallet
-      await supabase.from('wellton_wallets').upsert({
-        user_id: data.user.id,
-        balance: 0.00
-      });
+      if (data.user) {
+        const defaultAvatar = `https://api.dicebear.com/7.x/bottts/svg?seed=${username}`;
+        await supabase.from('profiles').upsert({
+          id: data.user.id,
+          nick,
+          username,
+          avatar_url: defaultAvatar,
+          is_discoverable: false
+        });
 
+        await supabase.from('wellton_wallets').upsert({
+          user_id: data.user.id,
+          balance: 0.00
+        });
+
+        currentUser = data.user;
+        showMainScreen();
+      }
+    } else {
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) {
+        errEl.textContent = 'Неверная почта или пароль';
+        errEl.style.display = 'block';
+        return;
+      }
       currentUser = data.user;
       showMainScreen();
     }
-  } else {
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) {
-      errEl.textContent = 'Неверная почта или пароль';
-      errEl.style.display = 'block';
-      return;
-    }
-    currentUser = data.user;
-    showMainScreen();
+  } catch (err) {
+    errEl.textContent = 'Ошибка сети или сервиса: ' + err.message;
+    errEl.style.display = 'block';
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
+    if (submitText) submitText.textContent = isRegisterTab ? 'Зарегистрироваться' : 'Войти';
   }
 }
 
@@ -363,13 +403,11 @@ async function loadMyProfile() {
   const myAvatar = document.getElementById('my-rail-avatar');
   if (myAvatar) myAvatar.src = currentProfile.avatar_url;
 
-  // Load custom bubble settings if saved in profile
   if (currentProfile.bubble_style) {
     applyBubbleStyleToCSS(currentProfile.bubble_style);
     localStorage.setItem('wexhad_bubble_style', JSON.stringify(currentProfile.bubble_style));
   }
 
-  // Load equipped gift
   const { data: equippedGift } = await supabase
     .from('wellton_user_gifts')
     .select('gift_id')
@@ -391,7 +429,6 @@ function openProfileModal() {
   document.getElementById('profile-save-error').style.display = 'none';
   document.getElementById('profile-save-success').style.display = 'none';
   
-  // Privacy Discoverability Toggle (defaults to false)
   const discCheck = document.getElementById('setting-discoverable');
   if (discCheck) {
     discCheck.checked = currentProfile.is_discoverable === true;
@@ -415,7 +452,6 @@ async function saveProfileSettings() {
     return;
   }
 
-  // Check unique username
   const { data: existing } = await supabase
     .from('profiles')
     .select('id')
@@ -499,7 +535,6 @@ async function handleAvatarUpload(e) {
 async function openUserProfile(userId) {
   if (!userId) return;
 
-  // Load user's profile
   const { data: profile } = await supabase.from('profiles').select('*').eq('id', userId).single();
   if (!profile) return;
 
@@ -508,7 +543,6 @@ async function openUserProfile(userId) {
   document.getElementById('view-user-username').textContent = '@' + (profile.username || 'unknown');
   document.getElementById('view-user-id').textContent = profile.id.slice(0, 8) + '...';
 
-  // Online presence status
   const presence = userPresenceMap.get(userId);
   const statusPill = document.getElementById('view-user-status-pill');
   const statusDot = statusPill.querySelector('.status-indicator-dot');
@@ -522,7 +556,6 @@ async function openUserProfile(userId) {
     statusText.textContent = 'Был(а) недавно';
   }
 
-  // Check equipped gift
   const { data: giftData } = await supabase
     .from('wellton_user_gifts')
     .select('gift_id')
@@ -535,7 +568,6 @@ async function openUserProfile(userId) {
   const giftChip = document.getElementById('view-user-equipped-gift-chip');
   const giftTitle = document.getElementById('view-user-gift-title');
 
-  // Reset glows
   glowWrap.className = 'user-view-glow-wrap';
 
   if (giftData?.gift_id) {
@@ -550,7 +582,6 @@ async function openUserProfile(userId) {
     giftChip.style.display = 'none';
   }
 
-  // Check block status
   const { data: blocked } = await supabase
     .from('blocked_users')
     .select('id')
@@ -659,7 +690,6 @@ async function saveCustomBubbles() {
   localStorage.setItem('wexhad_bubble_style', JSON.stringify(config));
   applyBubbleStyleToCSS(config);
 
-  // Sync with profile in DB
   if (currentUser) {
     await supabase.from('profiles').update({ bubble_style: config }).eq('id', currentUser.id);
   }
@@ -674,22 +704,23 @@ function resetCustomBubbles() {
 
 function applyBubbleStyleToCSS(cfg) {
   const styleEl = document.getElementById('wexhad-bubble-custom-style');
-  if (!styleEl) return;
+  if (!styleEl || !cfg) return;
 
-  const bg = `linear-gradient(${cfg.angle}deg, ${cfg.color1} 0%, ${cfg.color2} 100%)`;
-  const shadow = `0 4px ${cfg.glowIntensity}px ${hexToRgba(cfg.glowColor, 0.45)}`;
+  const bg = `linear-gradient(${cfg.angle || 135}deg, ${cfg.color1 || '#7b2cbf'} 0%, ${cfg.color2 || '#3a0ca3'} 100%)`;
+  const shadow = `0 4px ${cfg.glowIntensity ?? 10}px ${hexToRgba(cfg.glowColor || '#7b2cbf', 0.45)}`;
 
   styleEl.textContent = `
     :root {
       --my-bubble-bg: ${bg} !important;
-      --my-bubble-color: ${cfg.textColor} !important;
-      --my-bubble-radius: ${cfg.radius}px !important;
+      --my-bubble-color: ${cfg.textColor || '#ffffff'} !important;
+      --my-bubble-radius: ${cfg.radius ?? 18}px !important;
       --my-bubble-shadow: ${shadow} !important;
     }
   `;
 }
 
 function hexToRgba(hex, alpha = 0.4) {
+  if (!hex || typeof hex !== 'string') return `rgba(123, 44, 191, ${alpha})`;
   let c = hex.replace('#', '');
   if (c.length === 3) c = c.split('').map(x => x + x).join('');
   const r = parseInt(c.substring(0, 2), 16) || 123;
@@ -722,7 +753,6 @@ async function loadChats() {
 
   chats = chatsData || [];
 
-  // For direct chats, resolve interlocutor's avatar and name
   for (const c of chats) {
     if (c.type === 'direct') {
       const { data: otherMember } = await supabase
@@ -800,7 +830,6 @@ async function selectChat(c) {
   document.querySelectorAll('.chat-item').forEach(el => el.classList.remove('active'));
   renderChatsList(chats);
 
-  // Setup Header
   const header = document.getElementById('chat-header');
   const inputPanel = document.getElementById('chat-input-panel');
   header.style.display = 'flex';
@@ -813,14 +842,12 @@ async function selectChat(c) {
   document.getElementById('chat-header-name').textContent = displayName;
   document.getElementById('chat-header-avatar').src = displayAvatar;
 
-  // Header Gift Glow
   const headerAvatarEl = document.getElementById('chat-header-avatar');
   headerAvatarEl.className = '';
   if (isDirect && c.partnerId && userGiftMap.get(c.partnerId)) {
     headerAvatarEl.classList.add(`gift-glow-${userGiftMap.get(c.partnerId)}`);
   }
 
-  // Header online dot & status
   const dot = document.getElementById('chat-header-online-dot');
   const substatus = document.getElementById('chat-header-status');
   if (isDirect && c.partnerId) {
@@ -840,13 +867,9 @@ async function selectChat(c) {
     substatus.className = 'chat-substatus';
   }
 
-  // Check if blocked
   await checkBlockStatus();
-
-  // Load Messages
   await loadMessages(c.id);
 
-  // Load Pinned Message
   if (c.pinned_msg_id) {
     loadPinnedMessage(c.pinned_msg_id);
   } else {
@@ -867,7 +890,6 @@ async function loadMessages(chatId) {
   activeMessages = data || [];
   renderMessages();
 
-  // Mark other's messages as read
   await supabase
     .from('messages')
     .update({ is_read: true })
@@ -900,7 +922,6 @@ function renderMessages() {
 
     let bodyContent = '';
 
-    // Check for WellTon Transfer Custom Message
     if (msg.text && msg.text.startsWith('[WELLTON_TRANSFER]:')) {
       const amount = msg.text.replace('[WELLTON_TRANSFER]:', '').trim();
       bodyContent = `
@@ -945,20 +966,14 @@ function renderMessages() {
       </div>
     `;
 
-    // Context menu on long press / double click for editing or pinning
     item.addEventListener('dblclick', () => handleMessageAction(msg));
-
     feed.appendChild(item);
   });
 
-  // Setup voice players
   setupVoiceAudioListeners();
-
-  // Auto scroll to bottom
   feed.scrollTop = feed.scrollHeight;
 }
 
-// Expose openUserProfile to window for inline onclicks
 window.wexhadOpenUserProfile = (userId) => {
   openUserProfile(userId);
 };
@@ -1025,7 +1040,6 @@ async function handleSendMessage() {
   if (!text || !activeChat) return;
 
   if (editingMessageId) {
-    // Edit existing message
     await supabase.from('messages').update({
       text: text,
       is_edited: true
@@ -1034,7 +1048,6 @@ async function handleSendMessage() {
     editingMessageId = null;
     document.getElementById('edit-preview-bar').style.display = 'none';
   } else {
-    // Insert new message
     await supabase.from('messages').insert({
       chat_id: activeChat.id,
       sender_id: currentUser.id,
@@ -1050,14 +1063,12 @@ function handleMessageAction(msg) {
   if (msg.sender_id === currentUser.id) {
     const action = confirm('Действие с сообщением:\n[OK] Редактировать\n[Отмена] Закрепить в шапке');
     if (action) {
-      // Edit
       editingMessageId = msg.id;
       document.getElementById('message-textarea').value = msg.text || '';
       document.getElementById('edit-preview-text').textContent = msg.text || '';
       document.getElementById('edit-preview-bar').style.display = 'flex';
       document.getElementById('message-textarea').focus();
     } else {
-      // Pin
       handlePinMessage(msg.id);
     }
   } else {
@@ -1165,7 +1176,7 @@ function finishVoiceRecording() {
 
     const { error } = await supabase.storage.from('chat-media').upload(filePath, audioBlob);
     if (error) {
-      alert('Ошибка отправки голосового сообщения: ' + error.message);
+      alert('Ошибка отправки аудио: ' + error.message);
       return;
     }
 
@@ -1199,7 +1210,6 @@ function initPresence() {
         userPresenceMap.set(userId, { online: true, lastSeen: Date.now() });
       }
 
-      // Update current active chat online indicator
       if (activeChat?.partnerId) {
         const isPartnerOnline = userPresenceMap.get(activeChat.partnerId)?.online;
         const dot = document.getElementById('chat-header-online-dot');
@@ -1287,7 +1297,6 @@ async function loadDirectChatUsers() {
   const container = document.getElementById('direct-users-list');
   container.innerHTML = '<div class="loading-placeholder"><div class="spinner"></div></div>';
 
-  // Only query users where is_discoverable is TRUE (and not self)
   const { data: users } = await supabase
     .from('profiles')
     .select('*')
@@ -1317,7 +1326,6 @@ async function loadDirectChatUsers() {
 }
 
 async function createDirectChat(targetUser) {
-  // Check if direct chat already exists
   for (const c of chats) {
     if (c.type === 'direct' && c.partnerId === targetUser.id) {
       closeModal('new-chat-modal');
@@ -1326,7 +1334,6 @@ async function createDirectChat(targetUser) {
     }
   }
 
-  // Create chat record
   const { data: newChat } = await supabase
     .from('chats')
     .insert({
@@ -1338,7 +1345,6 @@ async function createDirectChat(targetUser) {
     .single();
 
   if (newChat) {
-    // Add both members
     await supabase.from('chat_member').insert([
       { chat_id: newChat.id, user_id: currentUser.id, role: 'member' },
       { chat_id: newChat.id, user_id: targetUser.id, role: 'member' }
@@ -1435,7 +1441,6 @@ async function loadWelltonBalance() {
   const bal = data ? parseFloat(data.balance).toFixed(2) : '0.00';
   document.getElementById('wt-modal-balance').textContent = bal;
 
-  // Accumulated minutes
   const { data: act } = await supabase
     .from('wellton_activity')
     .select('minutes_accumulated')
@@ -1450,7 +1455,7 @@ function startWelltonMiningPing() {
     if (currentUser) {
       await supabase.rpc('wellton_ping_v1');
     }
-  }, 60000); // every minute
+  }, 60000);
 }
 
 async function handleClaimWellton() {
@@ -1491,7 +1496,6 @@ async function renderWelltonCatalogue() {
     const btn = card.querySelector('button');
     btn.onclick = async () => {
       if (!owned) {
-        // Buy gift
         const { error } = await supabase.rpc('wellton_buy_gift_v1', { p_gift_id: gift.id });
         if (error) alert(error.message);
         else {
@@ -1499,7 +1503,6 @@ async function renderWelltonCatalogue() {
           await openWelltonModal();
         }
       } else {
-        // Equip gift
         const { error } = await supabase.rpc('wellton_equip_gift_v1', { p_gift_id: gift.id });
         if (error) alert(error.message);
         else {
@@ -1567,7 +1570,6 @@ async function handleConfirmTransfer() {
     closeModal('transfer-modal');
     document.getElementById('transfer-amount').value = '';
 
-    // Send visual transfer message card
     await supabase.from('messages').insert({
       chat_id: activeChat.id,
       sender_id: currentUser.id,
