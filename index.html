@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
   <style id="wexhad-bubble-custom-style"></style>
 </head>
-<body>
+<body class="glass-liquid">
   <div id="app">
     <!-- AUTH SCREEN -->
     <div id="auth-screen" class="auth-wrapper">
@@ -77,16 +77,12 @@
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
           </button>
           <button class="folder-btn" data-folder="groups" title="Группы">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle></svg>
           </button>
         </div>
 
         <div class="rail-bottom">
-          <button id="btn-rail-invites" class="folder-btn has-badge" title="Приглашения">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
-            <span id="invites-badge" class="badge-dot" style="display: none;"></span>
-          </button>
-          <button id="btn-rail-wellton" class="folder-btn wellton-trigger" title="WellTon Wallet & Магазин">
+          <button id="btn-rail-wellton" class="folder-btn wellton-trigger" title="WellTon Экосистема">
             <span class="wt-icon-gold">💎</span>
           </button>
           <button id="btn-rail-profile" class="folder-btn avatar-btn" title="Настройки профиля">
@@ -103,7 +99,7 @@
         <header class="sidebar-header">
           <div class="header-top">
             <div class="brand-and-profile">
-              <div class="mobile-profile-avatar-trigger" id="btn-mobile-open-profile" title="Открыть профиль">
+              <div class="mobile-profile-avatar-trigger" id="btn-mobile-open-profile" title="Открыть настройки">
                 <img id="my-mobile-header-avatar" src="" alt="avatar">
               </div>
               <h2 class="sidebar-title">Сообщения</h2>
@@ -112,14 +108,14 @@
               <button id="btn-header-wt-mobile" class="icon-btn wt-mobile-btn" title="WellTon">
                 <span>💎</span>
               </button>
-              <button id="btn-new-chat" class="icon-btn" title="Создать чат / канал">
+              <button id="btn-new-chat" class="icon-btn" title="Создать чат / поиск">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
               </button>
             </div>
           </div>
           <div class="search-wrap">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-            <input type="text" id="chat-search" placeholder="Поиск по чатам и юзернеймам...">
+            <input type="text" id="chat-search" placeholder="Поиск или @username...">
           </div>
         </header>
 
@@ -130,7 +126,7 @@
           </div>
         </div>
 
-        <!-- MOBILE BOTTOM BAR -->
+        <!-- MOBILE BOTTOM NAV -->
         <nav class="mobile-bottom-nav">
           <button class="m-nav-btn active" data-folder="all">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
@@ -150,18 +146,16 @@
           </button>
           <button id="btn-mobile-profile" class="m-nav-btn">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
-            <span>Настройки</span>
+            <span>Опции</span>
           </button>
         </nav>
       </aside>
 
       <!-- ACTIVE CHAT AREA -->
       <main class="chat-main" id="chat-main">
-        <!-- Chat Selected Header -->
         <header id="chat-header" class="chat-header" style="display: none;">
           <div class="header-left-group">
-            <!-- Кнопка "Назад" на мобильных -->
-            <button id="btn-chat-back" class="icon-btn btn-back-mobile" title="Назад к списку чатов">
+            <button id="btn-chat-back" class="icon-btn btn-back-mobile" title="Назад к списку">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
             </button>
             <div class="chat-info-area" id="header-user-info-trigger" title="Посмотреть профиль">
@@ -170,7 +164,10 @@
                 <span id="chat-header-online-dot" class="user-status-dot" style="display: none;"></span>
               </div>
               <div class="chat-titles">
-                <h3 id="chat-header-name">Чат</h3>
+                <div class="chat-title-row">
+                  <h3 id="chat-header-name">Чат</h3>
+                  <span id="chat-header-owner-badge" class="owner-badge" style="display: none;">👑 OWNER</span>
+                </div>
                 <p id="chat-header-status" class="chat-substatus">в сети</p>
               </div>
             </div>
@@ -180,7 +177,7 @@
             <button id="btn-header-transfer" class="icon-btn" title="Перевести WellTon">
               <span style="font-size: 16px;">💎</span>
             </button>
-            <button id="btn-header-more" class="icon-btn" title="Параметры">
+            <button id="btn-header-more" class="icon-btn" title="Настройки чата">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1"></circle><circle cx="12" cy="5" r="1"></circle><circle cx="12" cy="19" r="1"></circle></svg>
             </button>
           </div>
@@ -192,8 +189,8 @@
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="17" x2="12" y2="22"></line><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"></path></svg>
           </div>
           <div class="pinned-content" id="pinned-content-wrap">
-            <span class="pinned-label">Закреплённое сообщение</span>
-            <p id="pinned-text" class="pinned-preview">Текст сообщения...</p>
+            <span class="pinned-label">Закреплено</span>
+            <p id="pinned-text" class="pinned-preview">Текст...</p>
           </div>
           <button id="btn-unpin-msg" class="btn-close-pinned" title="Открепить">✕</button>
         </div>
@@ -203,15 +200,13 @@
           <div class="chat-empty-splash">
             <div class="empty-icon-wrap">💬</div>
             <h3>Выберите диалог</h3>
-            <p>Общайтесь, делитесь медиа и переводите WellTon быстро и свободно.</p>
+            <p>Общайтесь, отправляйте аудио, настраивайте обои и переводите WellTon.</p>
           </div>
         </div>
 
         <!-- Live Typing Bar -->
         <div id="typing-indicator-bar" class="typing-bar" style="display: none;">
-          <div class="typing-dots">
-            <span></span><span></span><span></span>
-          </div>
+          <div class="typing-dots"><span></span><span></span><span></span></div>
           <span id="typing-text">Собеседник печатает...</span>
         </div>
 
@@ -234,7 +229,7 @@
 
             <textarea id="message-textarea" placeholder="Сообщение..." rows="1"></textarea>
 
-            <button id="btn-voice-record" class="composer-tool-btn voice-btn" title="Голосовое сообщение">
+            <button id="btn-voice-record" class="composer-tool-btn voice-btn" title="Записать голос">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg>
             </button>
 
@@ -277,22 +272,45 @@
           </div>
 
           <div class="input-group">
-            <label for="profile-input-nick">Отображаемое имя</label>
+            <div class="input-header-row">
+              <label for="profile-input-nick">Отображаемое имя</label>
+              <span id="nick-cooldown-tag" class="cooldown-pill">Смена раз в 3 ч.</span>
+            </div>
             <input type="text" id="profile-input-nick" maxlength="32" placeholder="Ваше имя">
           </div>
 
           <div class="input-group">
-            <label for="profile-input-username">Юзернейм</label>
+            <div class="input-header-row">
+              <label for="profile-input-username">Юзернейм</label>
+              <span id="uname-cooldown-tag" class="cooldown-pill">Смена раз в 10 ч.</span>
+            </div>
             <div class="username-input-wrap">
               <span class="at-prefix">@</span>
               <input type="text" id="profile-input-username" maxlength="24" placeholder="username">
             </div>
           </div>
 
+          <!-- Glass Effect Selector -->
+          <div class="input-group">
+            <label>Стиль интерфейса</label>
+            <div class="glass-style-picker">
+              <button type="button" class="glass-opt-btn active" data-glass="liquid">💧 Жидкое стекло</button>
+              <button type="button" class="glass-opt-btn" data-glass="matte">🌫️ Матовое</button>
+              <button type="button" class="glass-opt-btn" data-glass="solid">⬛ Монолит</button>
+            </div>
+          </div>
+
+          <!-- Global Wallpaper Setting -->
+          <div class="input-group">
+            <label for="profile-global-wallpaper">Глобальные обои (Ссылка на картинку)</label>
+            <input type="url" id="profile-global-wallpaper" placeholder="https://images.unsplash.com/...">
+          </div>
+
+          <!-- Discoverability Toggle -->
           <div class="settings-toggle-row">
             <div class="toggle-text-block">
-              <label class="toggle-label" for="setting-discoverable">Показывать меня в поиске</label>
-              <p class="toggle-desc">Разрешить находить вас для создания личных диалогов (по умолчанию скрыто).</p>
+              <label class="toggle-label" for="setting-discoverable">Показывать в общем поиске</label>
+              <p class="toggle-desc">Если выключено, вам смогут написать, только введя ваш точный @username.</p>
             </div>
             <label class="switch-ui">
               <input type="checkbox" id="setting-discoverable">
@@ -302,7 +320,7 @@
 
           <div class="settings-action-row">
             <button id="btn-open-bubble-customizer" class="btn-secondary full-btn" type="button">
-              <span>🎨 Стиль пузырей сообщений</span>
+              <span>🎨 Конструктор пузырей сообщений</span>
             </button>
           </div>
 
@@ -325,6 +343,68 @@
       </div>
     </div>
 
+    <!-- MODAL: CHAT SETTINGS, WALLPAPER & CLEAR/DELETE -->
+    <div id="chat-settings-modal" class="modal-backdrop" style="display: none;">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3>Настройки диалога</h3>
+          <button class="btn-modal-close" data-close="chat-settings-modal">✕</button>
+        </div>
+        <div class="modal-body chat-settings-body">
+          <div class="input-group">
+            <label for="chat-custom-wallpaper">Обои для этого чата (URL)</label>
+            <input type="url" id="chat-custom-wallpaper" placeholder="https://...">
+            <button id="btn-apply-chat-wallpaper" class="btn-secondary full-btn" style="margin-top: 8px;" type="button">Применить обои</button>
+          </div>
+
+          <div class="chat-danger-actions">
+            <button id="btn-chat-view-partner" class="btn-secondary full-btn" type="button">
+              <span>👤 Посмотреть профиль собеседника</span>
+            </button>
+            <button id="btn-chat-clear-history" class="btn-secondary full-btn" type="button" style="color: #f59e0b;">
+              <span>🧹 Очистить историю сообщений</span>
+            </button>
+            <button id="btn-chat-delete-dialog" class="btn-danger-outline full-btn" type="button">
+              <span>🗑️ Удалить чат у себя</span>
+            </button>
+            <button id="btn-chat-block-user" class="btn-danger-outline full-btn" type="button">
+              <span id="chat-block-btn-text">🚫 Заблокировать собеседника</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: WEXBOT (OWNER WELLTON GRANT) -->
+    <div id="wexbot-grant-modal" class="modal-backdrop" style="display: none;">
+      <div class="modal-card wexbot-modal-card">
+        <div class="modal-header">
+          <div class="wexbot-brand-head">
+            <span>👑</span>
+            <h3>WexBot — Банк WellTon (Владелец)</h3>
+          </div>
+          <button class="btn-modal-close" data-close="wexbot-grant-modal">✕</button>
+        </div>
+        <div class="modal-body">
+          <p class="wexbot-desc">Выдача токенов WellTon на любой аккаунт по юзернейму в обход платежей.</p>
+          <div class="input-group">
+            <label for="wexbot-target-username">Юзернейм получателя</label>
+            <div class="username-input-wrap">
+              <span class="at-prefix">@</span>
+              <input type="text" id="wexbot-target-username" placeholder="username">
+            </div>
+          </div>
+          <div class="input-group">
+            <label for="wexbot-grant-amount">Количество WellTon</label>
+            <input type="number" id="wexbot-grant-amount" min="0.1" step="0.1" placeholder="100.0">
+          </div>
+          <p id="wexbot-res-text" class="success-text" style="display: none;"></p>
+          <p id="wexbot-err-text" class="error-text" style="display: none;"></p>
+          <button id="btn-wexbot-confirm-grant" class="btn-primary full-btn" type="button">Выдать WellTon 💎</button>
+        </div>
+      </div>
+    </div>
+
     <!-- MODAL: VIEW OTHER USER'S PROFILE -->
     <div id="view-profile-modal" class="modal-backdrop" style="display: none;">
       <div class="modal-card view-profile-card">
@@ -336,7 +416,6 @@
           <div class="user-big-avatar-box">
             <div class="user-view-glow-wrap" id="view-user-glow-wrap">
               <img id="view-user-avatar" src="" alt="avatar">
-              <span id="view-user-gift-badge" class="profile-gift-floating-badge" style="display: none;">🎁</span>
             </div>
             <div class="user-status-pill" id="view-user-status-pill">
               <span class="status-indicator-dot"></span>
@@ -344,24 +423,15 @@
             </div>
           </div>
 
-          <h3 id="view-user-nick" class="view-user-nick">Имя</h3>
-          <p id="view-user-username" class="view-user-username">@username</p>
-
-          <div class="user-profile-meta-chips">
-            <div class="meta-chip">
-              <span class="chip-label">ID аккаунта:</span>
-              <span id="view-user-id" class="chip-val">...</span>
-            </div>
-            <div id="view-user-equipped-gift-chip" class="meta-chip gift-chip" style="display: none;">
-              <span class="chip-label">Подарок:</span>
-              <span id="view-user-gift-title" class="chip-val">❤️</span>
-            </div>
+          <div class="view-user-head-row">
+            <h3 id="view-user-nick" class="view-user-nick">Имя</h3>
+            <span id="view-user-owner-badge" class="owner-badge" style="display: none;">👑 OWNER</span>
           </div>
+          <p id="view-user-username" class="view-user-username">@username</p>
 
           <div class="view-profile-actions">
             <button id="btn-view-user-send-msg" class="btn-primary full-btn" type="button">Написать сообщение</button>
             <button id="btn-view-user-transfer-wt" class="btn-secondary full-btn" type="button">💎 Отправить WellTon</button>
-            <button id="btn-view-user-block" class="btn-danger-outline full-btn" type="button">Заблокировать</button>
           </div>
         </div>
       </div>
@@ -411,11 +481,11 @@
 
           <div class="customizer-controls">
             <div class="control-row">
-              <label>Цвет 1 (Градиент)</label>
+              <label>Цвет 1</label>
               <input type="color" id="bubble-color-1" value="#7b2cbf">
             </div>
             <div class="control-row">
-              <label>Цвет 2 (Градиент)</label>
+              <label>Цвет 2</label>
               <input type="color" id="bubble-color-2" value="#3a0ca3">
             </div>
             <div class="control-row">
@@ -431,11 +501,11 @@
               <input type="range" id="bubble-radius" min="4" max="28" value="18">
             </div>
             <div class="control-row">
-              <label>Неоновое свечение</label>
+              <label>Свечение</label>
               <input type="color" id="bubble-glow-color" value="#7b2cbf">
             </div>
             <div class="control-row" style="grid-column: span 2;">
-              <label>Интенсивность свечения: <span id="bubble-glow-val">10px</span></label>
+              <label>Интенсивность: <span id="bubble-glow-val">10px</span></label>
               <input type="range" id="bubble-glow-intensity" min="0" max="30" value="10">
             </div>
           </div>
@@ -448,11 +518,11 @@
       </div>
     </div>
 
-    <!-- MODAL: CREATE CHAT -->
+    <!-- MODAL: CREATE CHAT / SEARCH BY USERNAME -->
     <div id="new-chat-modal" class="modal-backdrop" style="display: none;">
       <div class="modal-card">
         <div class="modal-header">
-          <h3>Создать диалог или группу</h3>
+          <h3>Создать диалог</h3>
           <button class="btn-modal-close" data-close="new-chat-modal">✕</button>
         </div>
 
@@ -466,14 +536,22 @@
               <span class="opt-icon">👥</span>
               <span class="opt-label">Группа</span>
             </button>
-            <button class="type-opt-btn" data-type="channel">
-              <span class="opt-icon">📢</span>
-              <span class="opt-label">Канал</span>
-            </button>
           </div>
 
           <div id="section-direct-users" class="modal-section-dynamic">
-            <p class="section-hint">Выберите собеседника из доступных:</p>
+            <div class="exact-search-box">
+              <label for="direct-exact-username-input">Найти по точному юзернейму (даже если скрыт):</label>
+              <div class="exact-search-row">
+                <div class="username-input-wrap" style="flex: 1;">
+                  <span class="at-prefix">@</span>
+                  <input type="text" id="direct-exact-username-input" placeholder="Введите юзернейм полностью...">
+                </div>
+                <button id="btn-find-exact-user" class="btn-primary" type="button">Найти</button>
+              </div>
+              <p id="exact-search-error" class="error-text" style="display: none; margin-top: 6px;"></p>
+            </div>
+
+            <p class="section-hint" style="margin-top: 14px;">Или выберите из открытых пользователей:</p>
             <div id="direct-users-list" class="user-select-scroll">
               <div class="loading-placeholder"><div class="spinner"></div></div>
             </div>
@@ -481,7 +559,7 @@
 
           <div id="section-named-chat" class="modal-section-dynamic" style="display: none;">
             <div class="input-group">
-              <label for="new-chat-name">Название</label>
+              <label for="new-chat-name">Название группы</label>
               <input type="text" id="new-chat-name" placeholder="Например: Друзья">
             </div>
             <button id="btn-create-named-chat" class="btn-primary full-btn">Создать</button>
@@ -511,7 +589,7 @@
               <span id="wt-modal-balance">0.00</span>
               <span class="wt-cur">WT</span>
             </div>
-            <p class="banner-desc">1 WT за каждые 2 часа онлайн-активности</p>
+            <p class="banner-desc">1 WT за каждые 2 часа активности в сети</p>
           </div>
 
           <div class="wt-claim-box">
@@ -554,30 +632,12 @@
           <button class="btn-modal-close" data-close="transfer-modal">✕</button>
         </div>
         <div class="modal-body">
-          <p class="transfer-desc">Отправьте WellTon собеседнику прямо в чат.</p>
+          <p class="transfer-desc">Отправьте токены WT собеседнику прямо в чат.</p>
           <div class="input-group">
             <label for="transfer-amount">Сумма (WT)</label>
             <input type="number" id="transfer-amount" min="0.01" step="0.01" placeholder="0.5">
           </div>
           <button id="btn-confirm-transfer" class="btn-primary full-btn">Отправить</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- MODAL: CHAT OPTIONS & BLOCK -->
-    <div id="chat-options-modal" class="modal-backdrop" style="display: none;">
-      <div class="modal-card">
-        <div class="modal-header">
-          <h3>Опции диалога</h3>
-          <button class="btn-modal-close" data-close="chat-options-modal">✕</button>
-        </div>
-        <div class="modal-body chat-options-body">
-          <button id="btn-option-view-profile" class="btn-secondary full-btn opt-btn">
-            <span>Посмотреть профиль собеседника</span>
-          </button>
-          <button id="btn-toggle-block-user" class="btn-danger-outline full-btn opt-btn">
-            <span id="block-btn-text">Заблокировать пользователя</span>
-          </button>
         </div>
       </div>
     </div>
