@@ -23,14 +23,24 @@ let user = null;
 let authMode = "register";
 let currentChat = null;
 let selectedMsg = null;
+let editingMessageId = null;
+
 let realtimeChannel = null;
 let inviteChannel = null;
+let presenceChannel = null;
+let onlineUserIds = new Set();
+let typingTimeout = null;
+
 let chats = [];
 let pendingInvites = [];
+let blockedUsers = new Set();
+let editingFolderId = null;
+
 let folders = store.get("folders", [
   { id: 1, name: "Все чаты", icon: "📂" },
   { id: 2, name: "Важное", icon: "⭐" }
 ]);
+
 let settings = store.get("settings", {
   fontSize: 16,
   notif: false,
@@ -45,6 +55,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({
 }[c]));
 
 const fmtTime = t => {
+  if (!t) return "";
   const d = new Date(t);
   return d.getHours().toString().padStart(2, "0") + ":" +
     d.getMinutes().toString().padStart(2, "0");
@@ -65,21 +76,23 @@ function save() {
   store.set("settings", settings);
 }
 
-// ТЕМЫ
+// =====================================
+// ТЕМЫ И ОФОРМЛЕНИЕ
+// =====================================
 const themes = {
   midnight: { grad: "linear-gradient(135deg,#0b1020,#1a2650)", a: "#5eb5f7", a2: "#a16bff" },
-  ocean: { grad: "linear-gradient(135deg,#043b5c,#0ea5e9)", a: "#67e8f9", a2: "#38bdf8" },
-  sunset: { grad: "linear-gradient(135deg,#ff6a3d,#ffb037)", a: "#ffd27a", a2: "#ff8a5c" },
-  forest: { grad: "linear-gradient(135deg,#0f3d2e,#2bb673)", a: "#86efac", a2: "#22c55e" },
-  candy: { grad: "linear-gradient(135deg,#ff5f9e,#a16bff)", a: "#ffb3d1", a2: "#c4b5fd" }
+  ocean:    { grad: "linear-gradient(135deg,#043b5c,#0ea5e9)", a: "#67e8f9", a2: "#38bdf8" },
+  sunset:   { grad: "linear-gradient(135deg,#ff6a3d,#ffb037)", a: "#ffd27a", a2: "#ff8a5c" },
+  forest:   { grad: "linear-gradient(135deg,#0f3d2e,#2bb673)", a: "#86efac", a2: "#22c55e" },
+  candy:    { grad: "linear-gradient(135deg,#ff5f9e,#a16bff)", a: "#ffb3d1", a2: "#c4b5fd" }
 };
 
 const themedIcons = {
   midnight: ["🌙","⭐","✨","🌌","💫","🪐","🌃","🔮","🛸","🌠","☁️","❄️"],
-  ocean: ["🌊","🐳","🐬","🐚","🏝","⛵","🐠","🦑","💧","🫧","🏄","🧊"],
-  sunset: ["🌅","🔥","☀️","🌴","🍊","🌺","🏜","🥭","🌞","🍑","🌇","🏖"],
-  forest: ["🌲","🍃","🍄","🦊","🌿","🌳","🐸","🍀","🌱","🐢","🦔","🪵"],
-  candy: ["🍭","🍬","🧁","🍩","🌸","💗","🦄","🍰","🍓","🍧","🌈","💖"]
+  ocean:    ["🌊","🐳","🐬","🐚","🏝","⛵","🐠","🦑","💧","🫧","🏄","🧊"],
+  sunset:   ["🌅","🔥","☀️","🌴","🍊","🌺","🏜","🥭","🌞","🍑","🌇","🏖"],
+  forest:   ["🌲","🍃","🍄","🦊","🌿","🌳","🐸","🍀","🌱","🐢","🦔","🪵"],
+  candy:    ["🍭","🍬","🧁","🍩","🌸","💗","🦄","🍰","🍓","🍧","🌈","💖"]
 };
 
 function applyTheme(name) {
@@ -118,47 +131,9 @@ function renderThemes() {
   }));
 }
 
-// ПАПКИ
-function renderFolders() {
-  const box = $("folderList");
-  if (!box) return;
-  box.replaceChildren(...folders.map(f => {
-    const item = document.createElement("div");
-    item.className = "list-item";
-    item.innerHTML = `
-      <div class="avatar sm">${esc(f.icon || "📂")}</div>
-      <div class="name">${esc(f.name)}</div>
-      <span class="badge">${chats.length}</span>
-    `;
-    return item;
-  }));
-}
-
-$("newFolderBtn").onclick = () => {
-  const name = prompt("Название папки:");
-  if (!name || !name.trim()) return;
-  folders.push({ id: Date.now(), name: name.trim(), icon: "📁" });
-  save();
-  renderFolders();
-  toast("Папка создана");
-};
-
-// ЭКРАНЫ
-function showApp() {
-  $("authScreen").classList.add("hidden");
-  $("appScreen").classList.remove("hidden");
-  applySettings();
-  applyTheme(settings.theme);
-  applyWallpaper(settings.wallpaper);
-  renderAll();
-}
-
-function showAuth() {
-  $("appScreen").classList.add("hidden");
-  $("chatScreen").classList.add("hidden");
-  $("authScreen").classList.remove("hidden");
-}
-
+// =====================================
+// НАСТРОЙКИ И СМЕНА ПАРОЛЯ
+// =====================================
 function applySettings() {
   $("fontSize").value = settings.fontSize;
   $("fontSizeVal").textContent = settings.fontSize;
@@ -166,7 +141,6 @@ function applySettings() {
   document.body.style.setProperty("--fs", settings.fontSize + "px");
 }
 
-// НАСТРОЙКИ (Слушатели)
 $("fontSize").oninput = e => {
   const size = e.target.value;
   settings.fontSize = size;
@@ -205,7 +179,179 @@ $("resetWallpaper").onclick = () => {
   toast("Обои сброшены");
 };
 
+// СМЕНА ПАРОЛЯ (ТОП 4)
+$("changePassBtn").onclick = async () => {
+  const newPass = $("newPassInput").value;
+  if (!newPass || newPass.length < 6) return toast("Пароль должен быть от 6 символов");
+  const { error } = await supabase.auth.updateUser({ password: newPass });
+  if (error) return toast("Ошибка смены пароля: " + error.message);
+  $("newPassInput").value = "";
+  toast("Пароль успешно обновлён!");
+};
+
+// =====================================
+// ЧЁРНЫЙ СПИСОК (БЛОКИРОВКА - ТОП 4)
+// =====================================
+async function loadBlockedUsers() {
+  if (!user) return;
+  const { data } = await supabase.from("blocked_users").select("blocked_id").eq("blocker_id", user.id);
+  blockedUsers = new Set((data || []).map(b => b.blocked_id));
+}
+
+$("chatMenuBtn").onclick = () => {
+  if (!currentChat || currentChat.type !== "chat") return;
+  const isBlocked = blockedUsers.has(currentChat.otherUserId);
+  $("chatActionsTitle").textContent = currentChat.displayName;
+  $("blockUserBtn").textContent = isBlocked ? "✅ Разблокировать" : "🚫 Заблокировать собеседника";
+  $("chatActionsModal").classList.remove("hidden");
+};
+
+$("closeChatActions").onclick = () => $("chatActionsModal").classList.add("hidden");
+
+$("blockUserBtn").onclick = async () => {
+  if (!currentChat || !currentChat.otherUserId) return;
+  const otherId = currentChat.otherUserId;
+  const isBlocked = blockedUsers.has(otherId);
+
+  if (isBlocked) {
+    await supabase.from("blocked_users").delete().eq("blocker_id", user.id).eq("blocked_id", otherId);
+    blockedUsers.delete(otherId);
+    toast("Пользователь разблокирован");
+  } else {
+    await supabase.from("blocked_users").insert({ blocker_id: user.id, blocked_id: otherId });
+    blockedUsers.add(otherId);
+    toast("Пользователь заблокирован");
+  }
+  $("chatActionsModal").classList.add("hidden");
+};
+
+// =====================================
+// REALTIME ОНЛАЙН (PRESENCE - ТОП 1)
+// =====================================
+function initPresence() {
+  if (!user) return;
+  if (presenceChannel) supabase.removeChannel(presenceChannel);
+
+  presenceChannel = supabase.channel("online-presence", {
+    config: { presence: { key: user.id } }
+  });
+
+  presenceChannel
+    .on("presence", { event: "sync" }, () => {
+      const state = presenceChannel.presenceState();
+      onlineUserIds = new Set(Object.keys(state));
+      updateChatHeaderOnline();
+    })
+    .subscribe(async status => {
+      if (status === "SUBSCRIBED") {
+        await presenceChannel.track({ user_id: user.id, online_at: Date.now() });
+      }
+    });
+}
+
+function updateChatHeaderOnline() {
+  if (!currentChat) return;
+  if (currentChat.type !== "chat") {
+    $("chatSub").textContent = currentChat.type === "channel" ? "канал" : "группа";
+    return;
+  }
+  const isOnline = onlineUserIds.has(currentChat.otherUserId);
+  $("chatSub").textContent = isOnline ? "в сети" : "не в сети";
+  $("chatSub").style.color = isOnline ? "#4ade80" : "rgba(255,255,255,.65)";
+}
+
+// =====================================
+// ПАПКИ И ИКОНКИ
+// =====================================
+function renderFolders() {
+  const box = $("folderList");
+  if (!box) return;
+  box.replaceChildren(...folders.map(f => {
+    const item = document.createElement("div");
+    item.className = "list-item";
+    item.innerHTML = `
+      <div class="avatar sm" style="cursor:pointer" title="Сменить иконку">${esc(f.icon || "📂")}</div>
+      <div class="name" style="flex:1">${esc(f.name)}</div>
+      <span class="badge">${chats.length}</span>
+    `;
+    item.querySelector(".avatar").onclick = (e) => {
+      e.stopPropagation();
+      openIconModal(f.id);
+    };
+    return item;
+  }));
+}
+
+$("newFolderBtn").onclick = () => {
+  const name = prompt("Введите название новой папки:");
+  if (!name || !name.trim()) return;
+  folders.push({ id: Date.now(), name: name.trim(), icon: "📁" });
+  save();
+  renderFolders();
+  toast("Папка создана");
+};
+
+function openIconModal(folderId) {
+  editingFolderId = folderId;
+  const modal = $("iconModal");
+  const grid = $("iconsGrid");
+  if (!modal || !grid) return;
+  
+  const currentIcons = themedIcons[settings.theme] || themedIcons.midnight;
+  grid.replaceChildren(...currentIcons.map(icon => {
+    const btn = document.createElement("button");
+    btn.textContent = icon;
+    btn.onclick = () => {
+      const f = folders.find(x => x.id === editingFolderId);
+      if (f) {
+        f.icon = icon;
+        save();
+        renderFolders();
+      }
+      modal.classList.add("hidden");
+    };
+    return btn;
+  }));
+  modal.classList.remove("hidden");
+}
+$("closeIconModal").onclick = () => $("iconModal").classList.add("hidden");
+
+// =====================================
+// НАВИГАЦИЯ
+// =====================================
+function showApp() {
+  $("authScreen").classList.add("hidden");
+  $("appScreen").classList.remove("hidden");
+  applySettings();
+  applyTheme(settings.theme);
+  applyWallpaper(settings.wallpaper);
+  renderAll();
+}
+
+function showAuth() {
+  $("appScreen").classList.add("hidden");
+  $("chatScreen").classList.add("hidden");
+  $("authScreen").classList.remove("hidden");
+}
+
+function switchTab(targetTab) {
+  document.querySelectorAll(".nav-btn").forEach(b => {
+    b.classList.toggle("active", b.dataset.tab === targetTab);
+  });
+  ["Chats", "Folders", "Profile", "Settings", "WellTon"].forEach(t => {
+    const el = $("tab" + t);
+    if (el) el.classList.toggle("hidden", t !== targetTab);
+  });
+  if (targetTab === "WellTon") wtRefresh();
+}
+
+document.querySelectorAll(".nav-btn").forEach(btn => {
+  btn.onclick = () => switchTab(btn.dataset.tab);
+});
+
+// =====================================
 // АВТОРИЗАЦИЯ
+// =====================================
 let passwordConfirm = $("authPasswordConfirm");
 if (!passwordConfirm) {
   passwordConfirm = document.createElement("input");
@@ -221,9 +367,7 @@ function setAuthMode(mode) {
   const reg = mode === "register";
   $("authTitle").textContent = reg ? "Регистрация" : "Вход";
   $("authBtn").textContent = reg ? "Зарегистрироваться" : "Войти";
-  $("authModeBtn").textContent = reg
-    ? "Уже есть аккаунт? Войти"
-    : "Нет аккаунта? Зарегистрироваться";
+  $("authModeBtn").textContent = reg ? "Уже есть аккаунт? Войти" : "Нет аккаунта? Зарегистрироваться";
   $("registerFields").classList.toggle("hidden", !reg);
   passwordConfirm.classList.toggle("hidden", !reg);
   $("authPassword").autocomplete = reg ? "new-password" : "current-password";
@@ -249,7 +393,7 @@ async function loadProfile(authUser, newNick = "", newUsername = "") {
 
   let p = profile;
   if (!p) {
-    const { data, error: insertError } = await supabase
+    const { data } = await supabase
       .from("profiles")
       .insert({
         id: authUser.id,
@@ -258,12 +402,6 @@ async function loadProfile(authUser, newNick = "", newUsername = "") {
       })
       .select()
       .single();
-
-    if (insertError) {
-      console.error(insertError);
-      toast("Ошибка создания профиля: " + insertError.message);
-      return false;
-    }
     p = data;
   }
 
@@ -278,9 +416,11 @@ async function loadProfile(authUser, newNick = "", newUsername = "") {
 
   save();
   showApp();
+  await loadBlockedUsers();
   await loadChats();
   await loadInvites();
   subscribeToInvites();
+  initPresence();
   return true;
 }
 
@@ -302,10 +442,6 @@ $("authBtn").onclick = async () => {
         $("authBtn").disabled = false;
         return toast("Заполните имя и юзернейм");
       }
-      if (!/^[a-zA-Z0-9_]{3,20}$/.test(username)) {
-        $("authBtn").disabled = false;
-        return toast("Юзернейм: буквы, цифры и _, 3-20 символов");
-      }
       if (password !== confirmPassword) {
         $("authBtn").disabled = false;
         return toast("Пароли не совпадают");
@@ -316,8 +452,6 @@ $("authBtn").onclick = async () => {
         options: { data: { nick, username } }
       });
       if (error) throw error;
-      if (!data.user) throw new Error("Не удалось создать аккаунт");
-
       await loadProfile(data.user, nick, username);
       toast("Аккаунт создан!");
     } else {
@@ -327,18 +461,17 @@ $("authBtn").onclick = async () => {
       toast("С возвращением!");
     }
   } catch (err) {
-    console.error(err);
     toast("Ошибка: " + err.message);
   } finally {
     $("authBtn").disabled = false;
   }
 };
 
-// ВЫХОД
 $("logoutBtn").onclick = async () => {
   if (!confirm("Выйти из аккаунта?")) return;
   if (realtimeChannel) { await supabase.removeChannel(realtimeChannel); realtimeChannel = null; }
   if (inviteChannel) { await supabase.removeChannel(inviteChannel); inviteChannel = null; }
+  if (presenceChannel) { await supabase.removeChannel(presenceChannel); presenceChannel = null; }
   await supabase.auth.signOut();
   user = null;
   chats = [];
@@ -348,34 +481,14 @@ $("logoutBtn").onclick = async () => {
   setAuthMode("login");
 };
 
-// НАВИГАЦИЯ ПО ВКЛАДКАМ
-function switchTab(targetTab) {
-  document.querySelectorAll(".nav-btn").forEach(b => {
-    b.classList.toggle("active", b.dataset.tab === targetTab);
-  });
-  ["Chats", "Folders", "Profile", "Settings", "WellTon"].forEach(t => {
-    const el = $("tab" + t);
-    if (el) el.classList.toggle("hidden", t !== targetTab);
-  });
-}
-
-document.querySelectorAll(".nav-btn").forEach(btn => {
-  btn.onclick = () => switchTab(btn.dataset.tab);
-});
-
-// ИНВАЙТЫ И УВЕДОМЛЕНИЯ
+// =====================================
+// ИНВАЙТЫ
+// =====================================
 async function loadInvites() {
   if (!user) return;
-  const { data, error } = await supabase
-    .from("invites")
-    .select("*, chats(name)")
-    .eq("invitee_id", user.id)
-    .eq("status", "pending");
-
-  if (!error && data) {
-    pendingInvites = data;
-    renderChats();
-  }
+  const { data } = await supabase.from("invites").select("*, chats(name)").eq("invitee_id", user.id).eq("status", "pending");
+  pendingInvites = data || [];
+  renderChats();
 }
 
 function subscribeToInvites() {
@@ -383,12 +496,7 @@ function subscribeToInvites() {
   if (inviteChannel) supabase.removeChannel(inviteChannel);
   inviteChannel = supabase
     .channel("user-invites-" + user.id)
-    .on("postgres_changes", {
-      event: "*",
-      schema: "public",
-      table: "invites",
-      filter: "invitee_id=eq." + user.id
-    }, () => {
+    .on("postgres_changes", { event: "*", schema: "public", table: "invites", filter: "invitee_id=eq." + user.id }, () => {
       loadInvites();
       loadChats();
     })
@@ -398,14 +506,11 @@ function subscribeToInvites() {
 function openInvitesModal() {
   const modal = $("invitesModal");
   const list = $("invitesList");
-  if (!modal || !list) return;
-
   modal.classList.remove("hidden");
   if (!pendingInvites.length) {
     list.innerHTML = "<p class='hint'>Новых приглашений нет</p>";
     return;
   }
-
   list.replaceChildren(...pendingInvites.map(inv => {
     const item = document.createElement("div");
     item.className = "list-item";
@@ -424,51 +529,36 @@ function openInvitesModal() {
     return item;
   }));
 }
-
 $("closeInvites").onclick = () => $("invitesModal").classList.add("hidden");
 
-// ЗАГРУЗКА И ОТОБРАЖЕНИЕ ЧАТОВ
+// =====================================
+// ЧАТЫ И СООБЩЕНИЯ
+// =====================================
 async function loadChats() {
   if (!user) return;
-  const { data: memberships, error: me } = await supabase
-    .from("chat_member")
-    .select("chat_id")
-    .eq("user_id", user.id);
-
-  if (me || !memberships?.length) {
+  const { data: memberships } = await supabase.from("chat_member").select("chat_id").eq("user_id", user.id);
+  if (!memberships?.length) {
     chats = [];
     renderChats();
     return;
   }
 
   const ids = [...new Set(memberships.map(x => x.chat_id))];
-  const { data, error } = await supabase
-    .from("chats")
-    .select("*")
-    .in("id", ids)
-    .order("created_at", { ascending: false });
-
-  if (error) return;
-
+  const { data } = await supabase.from("chats").select("*").in("id", ids).order("created_at", { ascending: false });
   chats = (data || []).map(c => ({ ...c, messages: [] }));
 
-  // Подгружаем собеседников в личных чатах
   const personalIds = chats.filter(c => c.type === "chat").map(c => c.id);
   if (personalIds.length) {
-    const { data: members } = await supabase
-      .from("chat_member")
-      .select("chat_id, user_id")
-      .in("chat_id", personalIds);
-
+    const { data: members } = await supabase.from("chat_member").select("chat_id, user_id").in("chat_id", personalIds);
     if (members?.length) {
       const otherIds = [...new Set(members.filter(m => m.user_id !== user.id).map(m => m.user_id))];
       if (otherIds.length) {
-        const { data: profiles } = await supabase
-          .from("profiles")
-          .select("id, nick, username, avatar_url")
-          .in("id", otherIds);
+        const { data: profiles } = await supabase.from("profiles").select("id, nick, username, avatar_url").in("id", otherIds);
+        const { data: gifts } = await supabase.from("wellton_user_gifts").select("user_id, gift_id").in("user_id", otherIds).eq("equipped", true);
 
+        const giftMap = new Map((gifts || []).map(g => [g.user_id, g.gift_id]));
         const profileMap = new Map((profiles || []).map(p => [p.id, p]));
+
         chats.forEach(c => {
           if (c.type !== "chat") return;
           const member = members.find(m => m.chat_id === c.id && m.user_id !== user.id);
@@ -477,11 +567,24 @@ async function loadChats() {
             c.displayName = p.nick || p.username;
             c.otherUserId = p.id;
             c.otherAvatar = p.avatar_url;
+            c.giftId = giftMap.get(p.id) || null;
+            c.giftIcon = WELLTON_GIFTS.find(x => x.id === c.giftId)?.icon || "";
           }
         });
       }
     }
   }
+
+  for (const c of chats) {
+    const { data: lastMsgs } = await supabase.from("messages").select("text, photo_url, audio_url").eq("chat_id", c.id).order("created_at", { ascending: false }).limit(1);
+    if (lastMsgs?.length) {
+      const m = lastMsgs[0];
+      c.preview = m.photo_url ? "📷 Фото" : m.audio_url ? "🎙 Голосовое" : (m.text || "");
+    } else {
+      c.preview = "Нет сообщений";
+    }
+  }
+
   renderChats();
 }
 
@@ -511,11 +614,20 @@ function renderChats() {
       const item = document.createElement("div");
       item.className = "list-item";
       const badge = c.type === "group" ? "👥" : c.type === "channel" ? "📣" : "";
+      const gift = c.giftIcon ? ` ${c.giftIcon}` : "";
+
+      const avatarUrl = c.type === "chat" ? c.otherAvatar : null;
+      const avatarStyle = avatarUrl ? `background-image: url('${esc(avatarUrl)}');` : "";
+      const avatarText = avatarUrl ? "" : esc(c.icon || initials(chatDisplayName(c)));
+      
+      // Неоновое свечение подарка на аватаре (ТОП 2)
+      const glowClass = c.giftId ? `gift-glow-${c.giftId}` : "";
+
       item.innerHTML = `
-        <div class="avatar">${esc(c.icon || initials(chatDisplayName(c)))}</div>
+        <div class="avatar ${glowClass}" style="${avatarStyle}">${avatarText}</div>
         <div style="flex:1;min-width:0">
-          <div class="name">${esc(chatDisplayName(c))} ${badge}</div>
-          <div class="last">${esc(c.last_msg || "Нажмите, чтобы открыть")}</div>
+          <div class="name">${esc(chatDisplayName(c))}${gift} ${badge}</div>
+          <div class="last">${esc(c.preview || "Нет сообщений")}</div>
         </div>`;
       item.onclick = () => openChat(c.id);
       return item;
@@ -523,7 +635,7 @@ function renderChats() {
   );
 }
 
-// СОЗДАНИЕ ЧАТОВ / ГРУПП
+// СОЗДАНИЕ ЧАТОВ
 $("newChatBtn").onclick = () => $("newModal").classList.remove("hidden");
 $("closeNew").onclick = () => $("newModal").classList.add("hidden");
 
@@ -536,13 +648,7 @@ $("newModal").querySelectorAll("button[data-type]").forEach(btn => {
     } else {
       const name = prompt(type === "group" ? "Название группы:" : "Название канала:");
       if (!name || !name.trim()) return;
-      const { data: newChat, error } = await supabase
-        .from("chats")
-        .insert({ name: name.trim(), type, owner_id: user.id, icon: type === "group" ? "👥" : "📣" })
-        .select()
-        .single();
-
-      if (error) return toast("Ошибка создания: " + error.message);
+      const { data: newChat } = await supabase.from("chats").insert({ name: name.trim(), type, owner_id: user.id, icon: type === "group" ? "👥" : "📣" }).select().single();
       await supabase.from("chat_member").insert({ chat_id: newChat.id, user_id: user.id, role: "owner" });
       await loadChats();
       openChat(newChat.id);
@@ -550,7 +656,7 @@ $("newModal").querySelectorAll("button[data-type]").forEach(btn => {
   };
 });
 
-// ПОИСК ПОЛЬЗОВАТЕЛЕЙ
+// ПОИСК
 $("searchBtn").onclick = openSearchModal;
 $("closeSearch").onclick = () => $("searchModal").classList.add("hidden");
 
@@ -564,17 +670,9 @@ function openSearchModal() {
 $("searchUserInput").oninput = async e => {
   const query = e.target.value.trim().replace(/^@/, "");
   const resBox = $("searchResults");
-  if (!query) {
-    resBox.innerHTML = "";
-    return;
-  }
-  const { data: found } = await supabase
-    .from("profiles")
-    .select("id, nick, username, avatar_url")
-    .neq("id", user.id)
-    .ilike("username", `%${query}%`)
-    .limit(5);
+  if (!query) { resBox.innerHTML = ""; return; }
 
+  const { data: found } = await supabase.from("profiles").select("id, nick, username, avatar_url").neq("id", user.id).ilike("username", `%${query}%`).limit(5);
   if (!found?.length) {
     resBox.innerHTML = "<p class='hint'>Пользователи не найдены</p>";
     return;
@@ -583,12 +681,11 @@ $("searchUserInput").oninput = async e => {
   resBox.replaceChildren(...found.map(u => {
     const d = document.createElement("div");
     d.className = "list-item";
+    const avStyle = u.avatar_url ? `background-image: url('${esc(u.avatar_url)}');` : "";
+    const avText = u.avatar_url ? "" : initials(u.nick);
     d.innerHTML = `
-      <div class="avatar sm">${initials(u.nick)}</div>
-      <div style="flex:1">
-        <b>${esc(u.nick)}</b>
-        <div class="muted">@${esc(u.username)}</div>
-      </div>
+      <div class="avatar sm" style="${avStyle}">${avText}</div>
+      <div style="flex:1"><b>${esc(u.nick)}</b><div class="muted">@${esc(u.username)}</div></div>
       <button class="btn-primary" style="padding:6px 12px;font-size:12px">Написать</button>
     `;
     d.querySelector("button").onclick = () => startDirectChat(u);
@@ -598,44 +695,50 @@ $("searchUserInput").oninput = async e => {
 
 async function startDirectChat(targetUser) {
   $("searchModal").classList.add("hidden");
-  
-  // Проверяем, существует ли уже диалог
   const existing = chats.find(c => c.type === "chat" && c.otherUserId === targetUser.id);
-  if (existing) {
-    openChat(existing.id);
-    return;
-  }
+  if (existing) { openChat(existing.id); return; }
 
-  const { data: newChat, error } = await supabase
-    .from("chats")
-    .insert({ name: targetUser.nick, type: "chat", owner_id: user.id })
-    .select()
-    .single();
-
-  if (error) return toast("Не удалось создать диалог: " + error.message);
-
+  const { data: newChat } = await supabase.from("chats").insert({ name: targetUser.nick, type: "chat", owner_id: user.id }).select().single();
   await supabase.from("chat_member").insert([
     { chat_id: newChat.id, user_id: user.id },
     { chat_id: newChat.id, user_id: targetUser.id }
   ]);
-
   await loadChats();
   openChat(newChat.id);
 }
 
-// ОТКРЫТИЕ И ЗАКРЫТИЕ ЧАТА
+// ОТКРЫТИЕ ЧАТА
 async function openChat(id) {
   const chat = chats.find(c => c.id === id);
   if (!chat) return;
   currentChat = chat;
-  $("chatName").textContent = chatDisplayName(chat);
-  $("chatSub").textContent = chat.type === "channel" ? "канал" : chat.type === "group" ? "группа" : "онлайн";
-  $("chatAvatar").textContent = chat.icon || initials(chatDisplayName(chat));
+  editingMessageId = null;
+  $("editBar").classList.add("hidden");
+
+  const gift = chat.giftIcon ? ` ${chat.giftIcon}` : "";
+  $("chatName").textContent = chatDisplayName(chat) + gift;
+  updateChatHeaderOnline();
+
+  const chatAv = $("chatAvatar");
+  const isDirect = chat.type === "chat";
+  const avatarUrl = isDirect ? chat.otherAvatar : null;
+
+  chatAv.className = `avatar sm ${chat.giftId ? `gift-glow-${chat.giftId}` : ""}`;
+  if (avatarUrl) {
+    chatAv.style.backgroundImage = `url("${avatarUrl}")`;
+    chatAv.textContent = "";
+  } else {
+    chatAv.style.backgroundImage = "";
+    chatAv.textContent = chat.icon || initials(chatDisplayName(chat));
+  }
 
   $("appScreen").classList.add("hidden");
   $("chatScreen").classList.remove("hidden");
+
   await loadMessages(id);
   subscribeToMessages(id);
+  checkPinnedMessage();
+  markMessagesAsRead(id);
 }
 
 function closeChat() {
@@ -646,22 +749,52 @@ function closeChat() {
   $("chatScreen").classList.add("hidden");
   $("appScreen").classList.remove("hidden");
   currentChat = null;
+  loadChats();
 }
 $("backBtn").onclick = closeChat;
 
-// ЗАГРУЗКА И REALTIME СООБЩЕНИЙ
+// ГАЛОЧКИ ПРОЧИТАНО (ТОП 1)
+async function markMessagesAsRead(chatId) {
+  if (!user) return;
+  await supabase
+    .from("messages")
+    .update({ is_read: true })
+    .eq("chat_id", chatId)
+    .neq("sender_id", user.id)
+    .eq("is_read", false);
+}
+
+// ЗАКРЕПЛЁННЫЕ СООБЩЕНИЯ (ТОП 3)
+async function checkPinnedMessage() {
+  if (!currentChat) return;
+  const { data } = await supabase.from("chats").select("pinned_msg_id").eq("id", currentChat.id).single();
+  if (data?.pinned_msg_id) {
+    const { data: msg } = await supabase.from("messages").select("id, text").eq("id", data.pinned_msg_id).maybeSingle();
+    if (msg) {
+      $("pinnedText").textContent = msg.text || "Медиафайл";
+      $("pinnedBar").classList.remove("hidden");
+      $("pinnedBar").onclick = () => {
+        const el = document.querySelector(`[data-id="${msg.id}"]`);
+        if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+      };
+      return;
+    }
+  }
+  $("pinnedBar").classList.add("hidden");
+}
+
+$("unpinBtn").onclick = async (e) => {
+  e.stopPropagation();
+  await supabase.from("chats").update({ pinned_msg_id: null }).eq("id", currentChat.id);
+  $("pinnedBar").classList.add("hidden");
+};
+
+// СООБЩЕНИЯ (ЗАГРУЗКА, ТАЙПИНГ, REALTIME)
 async function loadMessages(chatId) {
   const chat = chats.find(c => c.id === chatId);
   if (!chat) return;
 
-  const { data, error } = await supabase
-    .from("messages")
-    .select("*")
-    .eq("chat_id", chatId)
-    .order("created_at", { ascending: true });
-
-  if (error) return;
-
+  const { data } = await supabase.from("messages").select("*").eq("chat_id", chatId).order("created_at", { ascending: true });
   chat.messages = (data || []).map(m => ({
     id: m.id,
     text: m.text,
@@ -669,6 +802,8 @@ async function loadMessages(chatId) {
     audio: m.audio_url,
     forwardFrom: m.forward_from,
     reacts: m.reacts || [],
+    isEdited: m.is_edited,
+    isRead: m.is_read,
     me: m.sender_id === user.id,
     time: new Date(m.created_at).getTime()
   }));
@@ -678,19 +813,84 @@ async function loadMessages(chatId) {
 
 function subscribeToMessages(chatId) {
   if (realtimeChannel) supabase.removeChannel(realtimeChannel);
+  
   realtimeChannel = supabase
     .channel("messages-" + chatId)
-    .on("postgres_changes", {
-      event: "*",
-      schema: "public",
-      table: "messages",
-      filter: "chat_id=eq." + chatId
-    }, () => {
-      if (currentChat?.id === chatId) loadMessages(chatId);
+    .on("postgres_changes", { event: "*", schema: "public", table: "messages", filter: "chat_id=eq." + chatId }, () => {
+      if (currentChat?.id === chatId) {
+        loadMessages(chatId);
+        markMessagesAsRead(chatId);
+      }
+    })
+    // ИНДИКАТОР «ПЕЧАТАЕТ...» (ТОП 1)
+    .on("broadcast", { event: "typing" }, payload => {
+      if (currentChat?.id === chatId && payload.payload.user_id !== user.id) {
+        $("chatSub").textContent = "печатает...";
+        $("chatSub").style.color = "var(--accent)";
+        clearTimeout(typingTimeout);
+        typingTimeout = setTimeout(updateChatHeaderOnline, 2500);
+      }
     })
     .subscribe();
 }
 
+// ОТПРАВКА СТАТУСА ТАЙПИНГА
+$("input").addEventListener("input", () => {
+  if (realtimeChannel && currentChat) {
+    realtimeChannel.send({
+      type: "broadcast",
+      event: "typing",
+      payload: { user_id: user.id }
+    });
+  }
+});
+
+// КРАСИВЫЙ КАСТОМНЫЙ ПЛЕЕР ДЛЯ ВОЙСОВ (ТОП 3)
+function createVoicePlayer(audioUrl) {
+  const wrap = document.createElement("div");
+  wrap.className = "voice-player";
+  wrap.innerHTML = `
+    <button class="voice-play-btn" type="button">▶</button>
+    <div class="voice-track"><div class="voice-bar"></div></div>
+    <span class="voice-time">0:00</span>
+  `;
+
+  const btn = wrap.querySelector(".voice-play-btn");
+  const bar = wrap.querySelector(".voice-bar");
+  const time = wrap.querySelector(".voice-time");
+  const audio = new Audio(audioUrl);
+
+  audio.onloadedmetadata = () => {
+    const m = Math.floor(audio.duration / 60);
+    const s = Math.floor(audio.duration % 60).toString().padStart(2, "0");
+    time.textContent = `${m}:${s}`;
+  };
+
+  btn.onclick = () => {
+    if (audio.paused) {
+      document.querySelectorAll("audio").forEach(a => a.pause());
+      audio.play();
+      btn.textContent = "⏸";
+    } else {
+      audio.pause();
+      btn.textContent = "▶";
+    }
+  };
+
+  audio.ontimeupdate = () => {
+    const progress = (audio.currentTime / audio.duration) * 100;
+    bar.style.width = progress + "%";
+  };
+
+  audio.onended = () => {
+    btn.textContent = "▶";
+    bar.style.width = "0%";
+  };
+
+  return wrap;
+}
+
+// ОТРИСОВКА СООБЩЕНИЙ С ГАЛОЧКАМИ И СТИЛЯМИ
 function renderMessages() {
   if (!currentChat) return;
   const box = $("messages");
@@ -701,13 +901,30 @@ function renderMessages() {
     let html = "";
     if (m.forwardFrom) html += `<div class="fwd">↪ Переслано из «${esc(m.forwardFrom)}»</div>`;
     if (m.photo) html += `<img src="${esc(m.photo)}" alt="">`;
-    if (m.audio) html += `<audio controls src="${esc(m.audio)}"></audio>`;
     if (m.text) html += `<div>${esc(m.text)}</div>`;
-    html += `<div class="time">${fmtTime(m.time || Date.now())}</div>`;
+    
+    // Галочки и время (ТОП 1)
+    const checkmarks = m.me ? `<span class="check-icon ${m.isRead ? 'read' : ''}">${m.isRead ? '✓✓' : '✓'}</span>` : "";
+    const editedBadge = m.isEdited ? `<span style="font-size:0.8em;opacity:.7">изм.</span>` : "";
+
+    html += `
+      <div class="msg-footer">
+        ${editedBadge}
+        <span>${fmtTime(m.time || Date.now())}</span>
+        ${checkmarks}
+      </div>
+    `;
+
     if (m.reacts?.length) {
       html += `<div class="reacts">${m.reacts.map(r => `<span>${esc(r)}</span>`).join("")}</div>`;
     }
     d.innerHTML = html;
+
+    // Вставляем кастомный плеер если есть голосовое
+    if (m.audio) {
+      const player = createVoicePlayer(m.audio);
+      d.insertBefore(player, d.querySelector(".msg-footer"));
+    }
 
     let timer;
     const start = () => timer = setTimeout(() => openMsgMenu(m), 400);
@@ -722,7 +939,7 @@ function renderMessages() {
   box.scrollTop = box.scrollHeight;
 }
 
-// ОТПРАВКА СООБЩЕНИЙ (Без перезагрузки страницы)
+// ОТПРАВКА И РЕДАКТИРОВАНИЕ СООБЩЕНИЙ (ТОП 3)
 $("form").onsubmit = e => {
   e.preventDefault();
   sendMessage();
@@ -733,17 +950,70 @@ async function sendMessage() {
   const input = $("input");
   const text = input.value.trim();
   if (!text) return;
+
+  // Проверка на чёрный список
+  if (currentChat.type === "chat" && blockedUsers.has(currentChat.otherUserId)) {
+    return toast("Вы заблокировали этого пользователя");
+  }
+
+  // Если это режим редактирования
+  if (editingMessageId) {
+    await supabase.from("messages").update({ text, is_edited: true }).eq("id", editingMessageId);
+    cancelEditing();
+    return;
+  }
+
   input.value = "";
-
-  const { error } = await supabase
-    .from("messages")
-    .insert({ chat_id: currentChat.id, sender_id: user.id, text });
-
+  const { error } = await supabase.from("messages").insert({ chat_id: currentChat.id, sender_id: user.id, text });
   if (error) {
     input.value = text;
-    toast("Не удалось отправить: " + error.message);
+    toast("Ошибка отправки: " + error.message);
   }
 }
+
+// РЕЖИМ РЕДАКТИРОВАНИЯ
+function startEditing(m) {
+  editingMessageId = m.id;
+  $("editTextPreview").textContent = m.text;
+  $("editBar").classList.remove("hidden");
+  $("input").value = m.text;
+  $("input").focus();
+}
+
+function cancelEditing() {
+  editingMessageId = null;
+  $("editBar").classList.add("hidden");
+  $("input").value = "";
+}
+$("cancelEditBtn").onclick = cancelEditing;
+
+// ПЕРЕВОД WELLTON ПРЯМО В ЧАТЕ (ТОП 2)
+$("wtTransferBtn").onclick = async () => {
+  if (!currentChat || currentChat.type !== "chat") {
+    return toast("Перевод доступен только в личном диалоге");
+  }
+  const amountStr = prompt(`Ваш баланс: ${wtFormat(welltonBalance)} WT\nВведите сумму для перевода:`);
+  if (!amountStr) return;
+  const amount = parseFloat(amountStr);
+  if (isNaN(amount) || amount <= 0) return toast("Некорректная сумма");
+
+  const { error } = await supabase.rpc("wellton_transfer_v1", {
+    p_recipient_id: currentChat.otherUserId,
+    p_amount: amount
+  });
+
+  if (error) return toast("Ошибка перевода: " + error.message);
+
+  // Отправляем красивое сообщение о переводе
+  await supabase.from("messages").insert({
+    chat_id: currentChat.id,
+    sender_id: user.id,
+    text: `💎 Перевод: ${wtFormat(amount)} WellTon отправлен!`
+  });
+
+  toast(`Успешно переведено ${wtFormat(amount)} WT!`);
+  await wtRefresh();
+};
 
 // МЕДИА (ФОТО)
 $("photoInput").onchange = async e => {
@@ -757,16 +1027,11 @@ $("photoInput").onchange = async e => {
   if (uploadErr) return toast("Ошибка загрузки фото");
 
   const { data: urlData } = supabase.storage.from("chat-media").getPublicUrl(uploaded.path);
-  await supabase.from("messages").insert({
-    chat_id: currentChat.id,
-    sender_id: user.id,
-    photo_url: urlData.publicUrl,
-    text: ""
-  });
+  await supabase.from("messages").insert({ chat_id: currentChat.id, sender_id: user.id, photo_url: urlData.publicUrl, text: "" });
   e.target.value = "";
 };
 
-// ГОЛОСОВЫЕ СООБЩЕНИЯ (Кроссбраузерно для iOS / Android)
+// ВОЙСЫ
 let mediaRecorder = null;
 let audioChunks = [];
 let recordingStream = null;
@@ -797,12 +1062,7 @@ $("voiceBtn").onclick = async () => {
       const { data, error } = await supabase.storage.from("chat-media").upload(path, blob, { contentType: mimeType });
       if (!error && data) {
         const { data: urlData } = supabase.storage.from("chat-media").getPublicUrl(data.path);
-        await supabase.from("messages").insert({
-          chat_id: currentChat.id,
-          sender_id: user.id,
-          audio_url: urlData.publicUrl,
-          text: ""
-        });
+        await supabase.from("messages").insert({ chat_id: currentChat.id, sender_id: user.id, audio_url: urlData.publicUrl, text: "" });
       }
     };
     mediaRecorder.start();
@@ -813,12 +1073,13 @@ $("voiceBtn").onclick = async () => {
   }
 };
 
-// МЕНЮ СООБЩЕНИЯ И РЕАКЦИИ
+// МЕНЮ СООБЩЕНИЯ
 function openMsgMenu(m) {
   selectedMsg = m;
   const menu = $("msgMenu");
   menu.classList.remove("hidden");
   $("msgDeleteBtn").style.display = m.me ? "block" : "none";
+  $("msgEditBtn").style.display = (m.me && m.text) ? "block" : "none";
 }
 
 $("msgMenu").onclick = e => {
@@ -841,6 +1102,14 @@ $("actionsList").querySelectorAll("button").forEach(btn => {
     $("msgMenu").classList.add("hidden");
     if (!selectedMsg) return;
 
+    if (action === "pin") {
+      await supabase.from("chats").update({ pinned_msg_id: selectedMsg.id }).eq("id", currentChat.id);
+      checkPinnedMessage();
+      toast("Сообщение закреплено!");
+    }
+    if (action === "edit") {
+      startEditing(selectedMsg);
+    }
     if (action === "copy") {
       navigator.clipboard.writeText(selectedMsg.text || "");
       toast("Скопировано");
@@ -877,7 +1146,9 @@ function openForwardModal(message) {
 }
 $("closeForward").onclick = () => $("forwardModal").classList.add("hidden");
 
+// =====================================
 // ПРОФИЛЬ
+// =====================================
 async function renderProfile() {
   if (!user) return;
   $("profileNick").value = user.nick || "";
@@ -890,6 +1161,8 @@ async function renderProfile() {
     $("profileAvatar").textContent = user.avatar ? "" : initials(user.nick);
     if (user.avatar) {
       $("profileAvatar").style.backgroundImage = `url("${user.avatar}")`;
+    } else {
+      $("profileAvatar").style.backgroundImage = "";
     }
   }
 }
@@ -920,23 +1193,23 @@ $("avatarInput").onchange = async e => {
   user.avatar = pub.publicUrl;
   save();
   renderProfile();
+  await loadChats();
   toast("Аватар обновлён");
 };
 
 // =====================================
-// ВАЛЮТА WELLTON
+// ВАЛЮТА WELLTON (WT)
 // =====================================
 const WELLTON_GIFTS = [
-  { id: "heart_red", name: "Красное сердце", icon: "❤️", price: 0.1 },
-  { id: "heart_black", name: "Чёрное сердце", icon: "🖤", price: 0.2 },
-  { id: "teddy", name: "Мишка", icon: "🧸", price: 0.7 },
-  { id: "planet", name: "Планета", icon: "🪐", price: 3 },
-  { id: "cigarette", name: "Символ", icon: "🚬", price: 2 }
+  { id: "heart_red",   name: "Красное сердце", icon: "❤️", price: 0.1 },
+  { id: "heart_black", name: "Чёрное сердце",  icon: "🖤", price: 0.2 },
+  { id: "teddy",       name: "Мишка",          icon: "🧸", price: 0.7 },
+  { id: "planet",      name: "Планета",        icon: "🪐", price: 3 },
+  { id: "cigarette",   name: "Символ",         icon: "🚬", price: 2 }
 ];
 
 let welltonBalance = 0;
 let welltonGifts = [];
-let welltonEquipped = null;
 let welltonTimer = null;
 
 function wtFormat(v) { return Number(v || 0).toFixed(2).replace(/\.?0+$/, ""); }
@@ -953,7 +1226,6 @@ async function wtLoadGifts() {
   if (!user) return;
   const { data } = await supabase.from("wellton_user_gifts").select("*").eq("user_id", user.id);
   welltonGifts = data || [];
-  welltonEquipped = welltonGifts.find(g => g.equipped) || null;
   wtRenderGifts();
 }
 
@@ -1013,15 +1285,27 @@ function wtRenderGifts() {
   const box = $("wtGiftList");
   if (!box) return;
   box.replaceChildren(...WELLTON_GIFTS.map(gift => {
-    const owned = welltonGifts.some(g => g.gift_id === gift.id);
+    const userGift = welltonGifts.find(g => g.gift_id === gift.id);
+    const owned = !!userGift;
+    const equipped = !!userGift?.equipped;
+
     const card = document.createElement("div");
     card.className = "list-item";
     card.innerHTML = `
       <div style="font-size:24px">${gift.icon}</div>
       <div style="flex:1"><b>${gift.name}</b><div class="muted">${wtFormat(gift.price)} WT</div></div>
-      <button class="${owned ? 'btn-secondary' : 'btn-primary'}" style="padding:6px 14px">${owned ? "Куплено" : "Купить"}</button>
+      ${!owned 
+        ? `<button class="btn-primary buy-btn" style="padding:6px 14px">Купить</button>` 
+        : `<button class="btn-secondary equip-btn" style="padding:6px 14px">${equipped ? "Снять" : "Надеть"}</button>`
+      }
     `;
-    card.querySelector("button").onclick = () => { if (!owned) wtBuyGift(gift); };
+
+    const buyBtn = card.querySelector(".buy-btn");
+    if (buyBtn) buyBtn.onclick = () => wtBuyGift(gift);
+
+    const equipBtn = card.querySelector(".equip-btn");
+    if (equipBtn) equipBtn.onclick = () => wtEquipGift(gift.id, !equipped);
+
     return card;
   }));
 }
@@ -1032,6 +1316,14 @@ async function wtBuyGift(gift) {
   if (error) return toast("Ошибка покупки: " + error.message);
   toast("Подарок приобретён!");
   await wtRefresh();
+}
+
+async function wtEquipGift(giftId, shouldEquip) {
+  const { error } = await supabase.rpc("wellton_equip_gift_v1", { p_gift_id: shouldEquip ? giftId : "" });
+  if (error) return toast("Ошибка: " + error.message);
+  toast(shouldEquip ? "Подарок надет!" : "Подарок снят");
+  await wtRefresh();
+  await loadChats();
 }
 
 async function wtClaimTime() {
@@ -1096,14 +1388,18 @@ function wtStartTimer() {
   }, 60000);
 }
 
+// =====================================
 // ИНИЦИАЛИЗАЦИЯ
+// =====================================
 async function renderAll() {
+  await loadBlockedUsers();
   await loadChats();
   await renderProfile();
   renderFolders();
   wtCreateInterface();
   await wtRefresh();
   wtStartTimer();
+  initPresence();
 }
 
 async function startApp() {
