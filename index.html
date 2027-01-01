@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -11,33 +12,34 @@
 
 <div id="wallpaper"></div>
 
-<!-- Вход -->
+<!-- Авторизация -->
 <section class="screen" id="authScreen">
   <div class="glass auth-box">
     <h1 class="logo">WexHaD</h1>
-    <p class="muted">Создайте аккаунт</p>
-    <input id="authNick" placeholder="Имя (например, Макс)" maxlength="20">
+    <p class="muted">Вход или регистрация</p>
+
+    <input id="authNick" placeholder="Имя" maxlength="20">
     <input id="authUser" placeholder="Юзернейм (@maks)" maxlength="20">
     <input id="authMail" placeholder="Почта" type="email">
-    <button id="authBtn" class="btn-primary">Войти</button>
-    <p class="hint">Пока сохраняется только на этом телефоне</p>
+
+    <button id="authBtn" class="btn-primary">Получить код</button>
+
+    <p class="hint">На почту придёт шестизначный код</p>
   </div>
 </section>
 
-<!-- Главное приложение -->
+<!-- Основное приложение -->
 <section class="screen hidden" id="appScreen">
 
-  <!-- Чаты -->
   <div class="tab" id="tabChats">
     <header class="glass top-bar">
       <h2>Чаты</h2>
-      <button class="icon-btn" id="searchBtn" title="Поиск">🔍</button>
-      <button class="icon-btn" id="newChatBtn" title="Новый">＋</button>
+      <button class="icon-btn" id="searchBtn">🔍</button>
+      <button class="icon-btn" id="newChatBtn">＋</button>
     </header>
     <div class="list" id="chatList"></div>
   </div>
 
-  <!-- Папки -->
   <div class="tab hidden" id="tabFolders">
     <header class="glass top-bar">
       <h2>Папки</h2>
@@ -46,52 +48,62 @@
     <div class="list" id="folderList"></div>
   </div>
 
-  <!-- Профиль -->
   <div class="tab hidden" id="tabProfile">
     <header class="glass top-bar"><h2>Профиль</h2></header>
     <div class="profile">
       <div class="avatar big" id="profileAvatar"></div>
+
       <label class="muted">Имя</label>
       <input id="profileNick" placeholder="Имя">
+
       <label class="muted">Юзернейм</label>
       <input id="profileUser" placeholder="@username">
+
       <label class="muted">Почта</label>
-      <input id="profileMail" placeholder="Почта" type="email">
+      <input id="profileMail" type="email" placeholder="Почта">
+
       <label class="btn-secondary">
         Загрузить аватар
         <input type="file" id="avatarInput" accept="image/*" hidden>
       </label>
+
       <button class="btn-danger" id="logoutBtn">Выйти</button>
     </div>
   </div>
 
-  <!-- Настройки -->
   <div class="tab hidden" id="tabSettings">
     <header class="glass top-bar"><h2>Настройки</h2></header>
+
     <div class="settings">
       <div class="glass block">
         <h3>Тема</h3>
         <div class="themes" id="themesBox"></div>
       </div>
+
       <div class="glass block">
         <h3>Обои</h3>
-        <label class="btn-secondary">Загрузить свои
+        <label class="btn-secondary">
+          Загрузить свои
           <input type="file" id="wallpaperInput" accept="image/*" hidden>
         </label>
         <button class="btn-secondary" id="resetWallpaper">Сбросить</button>
       </div>
+
       <div class="glass block">
         <h3>Размер текста: <span id="fontSizeVal">16</span>px</h3>
-        <input type="range" id="fontSize" min="12" max="22" step="1">
+        <input type="range" id="fontSize" min="12" max="22" value="16">
       </div>
+
       <div class="glass block row-between">
         <h3>Уведомления</h3>
-        <label class="switch"><input type="checkbox" id="notifToggle"><span></span></label>
+        <label class="switch">
+          <input type="checkbox" id="notifToggle">
+          <span></span>
+        </label>
       </div>
     </div>
   </div>
 
-  <!-- Нижняя навигация -->
   <nav class="glass bottom-nav" id="bottomNav">
     <button class="nav-btn active" data-tab="Chats">💬<span>Чаты</span></button>
     <button class="nav-btn" data-tab="Folders">📁<span>Папки</span></button>
@@ -100,7 +112,7 @@
   </nav>
 </section>
 
-<!-- Экран чата -->
+<!-- Чат -->
 <section class="screen chat-screen hidden" id="chatScreen">
   <header class="glass top-bar">
     <button class="icon-btn" id="backBtn">‹</button>
@@ -111,9 +123,9 @@
     </div>
     <button class="icon-btn" id="chatMenuBtn">⋮</button>
   </header>
+
   <div class="messages" id="messages"></div>
 
-  <!-- Панель реакций/меню сообщения -->
   <div class="msg-menu hidden" id="msgMenu">
     <div class="glass reactions">
       <button data-r="❤️">❤️</button>
@@ -123,6 +135,7 @@
       <button data-r="😢">😢</button>
       <button data-r="🔥">🔥</button>
     </div>
+
     <div class="glass actions-list">
       <button data-a="forward">↪ Переслать</button>
       <button data-a="copy">📋 Копировать</button>
@@ -134,13 +147,15 @@
     <label class="icon-btn" title="Фото">📎
       <input type="file" id="photoInput" accept="image/*" hidden>
     </label>
+
     <input id="input" placeholder="Сообщение..." autocomplete="off">
-    <button type="button" class="icon-btn" id="voiceBtn" title="Голосовое">🎤</button>
-    <button class="icon-btn send" id="sendBtn">➤</button>
+
+    <button type="button" class="icon-btn" id="voiceBtn">🎤</button>
+    <button type="submit" class="icon-btn send" id="sendBtn">➤</button>
   </form>
 </section>
 
-<!-- Модалка выбора иконки папки -->
+<!-- Выбор иконки -->
 <div class="modal hidden" id="iconModal">
   <div class="glass modal-box">
     <h3>Иконка папки</h3>
@@ -149,7 +164,7 @@
   </div>
 </div>
 
-<!-- Модалка пересылки -->
+<!-- Пересылка -->
 <div class="modal hidden" id="forwardModal">
   <div class="glass modal-box">
     <h3>Переслать в чат</h3>
@@ -158,7 +173,7 @@
   </div>
 </div>
 
-<!-- Модалка нового чата/группы/канала -->
+<!-- Создание -->
 <div class="modal hidden" id="newModal">
   <div class="glass modal-box">
     <h3>Создать</h3>
@@ -169,7 +184,6 @@
   </div>
 </div>
 
-<!-- Тосты -->
 <div id="toast" class="toast hidden"></div>
 
 <script type="module" src="app.js"></script>
