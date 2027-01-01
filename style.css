@@ -1,5 +1,5 @@
 /* ==========================================================================
-   WexHaD — Complete Fluid Glass System, Reactions, Crowns & Desktop Fix
+   WexHaD — Ultra Liquid Glass Messenger (Pure Gold Owner & Full-Height Fix)
    ========================================================================== */
 
 :root {
@@ -13,7 +13,7 @@
   --accent: #3b82f6;
   --accent-glow: rgba(59, 130, 246, 0.45);
   --accent-gold: #f59e0b;
-  --accent-gold-glow: rgba(245, 158, 11, 0.45);
+  --accent-gold-glow: rgba(245, 158, 11, 0.65);
 
   --text-main: #f8fafc;
   --text-muted: #94a3b8;
@@ -54,7 +54,150 @@ html, body {
   overflow: hidden;
 }
 
-/* ==================== САЙДБАР ==================== */
+/* ==================== ЗОЛОТОЙ OWNER И НЕОНОВЫЙ НИК + ЭМОДЗИ ==================== */
+
+/* Плашка 👑 OWNER */
+.badge-owner {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+  color: #000 !important;
+  font-weight: 800;
+  font-size: 0.7rem;
+  padding: 2px 8px;
+  border-radius: 20px;
+  letter-spacing: 0.6px;
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.6), inset 0 1px 1px rgba(255, 255, 255, 0.6);
+  border: 1px solid rgba(251, 191, 36, 0.8);
+  flex-shrink: 0;
+}
+
+/* Золотой градиент никнейма */
+.grad-gold, .user-nick.grad-gold {
+  background: linear-gradient(135deg, #fffbeb 0%, #fde68a 25%, #fbbf24 50%, #f59e0b 75%, #d97706 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  font-weight: 800 !important;
+  filter: drop-shadow(0 0 10px rgba(245, 158, 11, 0.55));
+}
+
+/* ЗОЛОТОЙ ЭМОДЗИ ВОЗЛЕ НИКА (не исчезает и сияет золотом) */
+.user-nick.grad-gold ~ .equipped-gift-badge,
+.equipped-gift-badge.gold-gift,
+.owner-gift {
+  display: inline-block;
+  filter: drop-shadow(0 0 8px rgba(245, 158, 11, 0.95)) sepia(100%) saturate(400%) hue-rotate(5deg);
+  animation: goldPulse 3s infinite alternate ease-in-out;
+}
+
+@keyframes goldPulse {
+  0% { transform: scale(1); filter: drop-shadow(0 0 6px rgba(245, 158, 11, 0.8)) sepia(100%) saturate(350%); }
+  100% { transform: scale(1.1); filter: drop-shadow(0 0 14px rgba(251, 191, 36, 1)) sepia(100%) saturate(500%); }
+}
+
+.equipped-gift-badge {
+  font-size: 1.2rem;
+  line-height: 1;
+  vertical-align: middle;
+  cursor: pointer;
+  transition: transform 0.2s ease;
+}
+
+.equipped-gift-badge:hover {
+  transform: scale(1.25);
+}
+
+/* Другие градиенты */
+.grad-rainbow {
+  background: linear-gradient(90deg, #ff007a, #9d4edd, #00f0ff, #ff007a);
+  background-size: 300% 300%;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: rainbowShift 4s ease infinite;
+  font-weight: 800;
+}
+@keyframes rainbowShift {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+.grad-cyber {
+  background: linear-gradient(90deg, #00f2fe, #4facfe, #f355da);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  font-weight: 800;
+}
+
+.grad-neon {
+  background: linear-gradient(90deg, #10b981, #06b6d4, #a7f3d0);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  font-weight: 800;
+}
+
+/* ==================== АВАТАРКА И ПАРЯЩАЯ КОРОНА ==================== */
+.avatar-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.avatar-wrap.has-crown::before {
+  content: "👑";
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  transform: translateX(-50%) rotate(-5deg);
+  font-size: 1.3em;
+  line-height: 1;
+  filter: drop-shadow(0 2px 10px rgba(245, 158, 11, 0.95)) drop-shadow(0 0 14px rgba(251, 191, 36, 0.8));
+  z-index: 5;
+  pointer-events: none;
+  animation: crownFloat 2.6s ease-in-out infinite alternate;
+}
+
+.avatar-wrap.large-avatar.has-crown::before {
+  top: -20px;
+  font-size: 2.2em;
+}
+
+@keyframes crownFloat {
+  0% { transform: translateX(-50%) translateY(0px) rotate(-6deg); }
+  100% { transform: translateX(-50%) translateY(-5px) rotate(4deg); }
+}
+
+.avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #2563eb, #7c3aed);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 1.1rem;
+  overflow: hidden;
+  user-select: none;
+}
+
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.avatar.large-avatar, .large-avatar .avatar {
+  width: 72px;
+  height: 72px;
+  font-size: 1.8rem;
+}
+
+/* ==================== САЙДБАР (ЛЕВАЯ ПАНЕЛЬ) ==================== */
 .sidebar {
   width: 380px;
   flex-shrink: 0;
@@ -85,66 +228,6 @@ html, body {
   min-width: 0;
 }
 
-/* 👑 АВАТАРКА И КОРОНА */
-.avatar-wrap {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.avatar-wrap.has-crown::before {
-  content: "👑";
-  position: absolute;
-  top: -11px;
-  left: 50%;
-  transform: translateX(-50%) rotate(-5deg);
-  font-size: 1.25em;
-  line-height: 1;
-  filter: drop-shadow(0 2px 8px rgba(245, 158, 11, 0.85));
-  z-index: 5;
-  pointer-events: none;
-  animation: crownFloat 2.6s ease-in-out infinite alternate;
-}
-
-.avatar-wrap.large-avatar.has-crown::before {
-  top: -18px;
-  font-size: 2.2em;
-}
-
-@keyframes crownFloat {
-  0% { transform: translateX(-50%) translateY(0px) rotate(-6deg); }
-  100% { transform: translateX(-50%) translateY(-4px) rotate(4deg); }
-}
-
-.avatar {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, #2563eb, #7c3aed);
-  color: #fff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 700;
-  font-size: 1.1rem;
-  overflow: hidden;
-  user-select: none;
-}
-
-.avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.avatar.large-avatar, .large-avatar .avatar {
-  width: 72px;
-  height: 72px;
-  font-size: 1.8rem;
-}
-
 .user-meta {
   display: flex;
   flex-direction: column;
@@ -156,6 +239,7 @@ html, body {
   align-items: center;
   gap: 6px;
   overflow: hidden;
+  white-space: nowrap;
 }
 
 .user-nick {
@@ -322,7 +406,7 @@ html, body {
   margin-top: 2px;
 }
 
-/* ==================== ОБЛАСТЬ ЧАТА ==================== */
+/* ==================== ОБЛАСТЬ ЧАТА (ФИКС ВЫСОТЫ НА 100%) ==================== */
 .chat-view {
   flex: 1;
   min-width: 0;
@@ -351,6 +435,7 @@ html, body {
   margin-bottom: 16px;
 }
 
+/* Контейнер активного чата занимает ВСЮ высоту */
 .active-chat-container {
   flex: 1;
   min-height: 0;
@@ -406,7 +491,7 @@ html, body {
   color: var(--text-muted);
 }
 
-/* Лента сообщений */
+/* Лента сообщений со скроллом */
 .messages-feed {
   flex: 1;
   min-height: 0;
@@ -470,71 +555,7 @@ html, body {
   text-align: right;
 }
 
-/* Реакции под сообщением */
-.reactions-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 6px;
-}
-
-.reaction-pill {
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid var(--border-glass);
-  border-radius: 12px;
-  padding: 2px 7px;
-  font-size: 0.75rem;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  transition: transform 0.15s ease;
-}
-
-.reaction-pill:hover {
-  transform: scale(1.08);
-}
-
-.reaction-pill.me {
-  background: rgba(59, 130, 246, 0.25);
-  border-color: #3b82f6;
-}
-
-.msg-bubble:hover .msg-quick-reactions {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.msg-quick-reactions {
-  position: absolute;
-  top: -24px;
-  right: 0;
-  background: var(--bg-surface-elevated);
-  border: 1px solid var(--border-glass);
-  border-radius: 16px;
-  padding: 2px 6px;
-  display: flex;
-  gap: 4px;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.15s ease;
-  z-index: 10;
-}
-
-.quick-react-btn {
-  background: transparent;
-  border: none;
-  font-size: 0.88rem;
-  cursor: pointer;
-  padding: 2px;
-  border-radius: 6px;
-}
-
-.quick-react-btn:hover {
-  transform: scale(1.2);
-}
-
-/* Панель ввода */
+/* Панель ввода сообщения строго прижата к низу */
 .chat-input-dock {
   flex-shrink: 0;
   margin-top: auto;
@@ -588,72 +609,7 @@ html, body {
   transform: scale(1.05);
 }
 
-/* Бейджи и Градиенты */
-.badge-owner {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: linear-gradient(135deg, #f59e0b, #d97706);
-  color: #000;
-  font-weight: 800;
-  font-size: 0.68rem;
-  padding: 2px 7px;
-  border-radius: 20px;
-  letter-spacing: 0.5px;
-}
-
-.badge-premium {
-  display: inline-flex;
-  align-items: center;
-  background: linear-gradient(135deg, #a855f7, #6366f1);
-  color: #fff;
-  font-weight: 700;
-  font-size: 0.68rem;
-  padding: 2px 6px;
-  border-radius: 20px;
-}
-
-.equipped-gift-badge {
-  font-size: 1.15rem;
-  line-height: 1;
-  vertical-align: middle;
-}
-
-.grad-rainbow {
-  background: linear-gradient(90deg, #ff007a, #9d4edd, #00f0ff, #ff007a);
-  background-size: 300% 300%;
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  animation: rainbowShift 4s ease infinite;
-}
-@keyframes rainbowShift {
-  0% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
-}
-
-.grad-gold {
-  background: linear-gradient(90deg, #fbbf24, #f59e0b, #fef08a);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  font-weight: 700;
-}
-
-.grad-cyber {
-  background: linear-gradient(90deg, #00f2fe, #4facfe, #f355da);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  font-weight: 700;
-}
-
-.grad-neon {
-  background: linear-gradient(90deg, #10b981, #06b6d4, #a7f3d0);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  font-weight: 700;
-}
-
-/* ==================== МОДАЛЬНЫЕ ОКНА ==================== */
+/* ==================== МОДАЛЬНЫЕ ОКНА И ДЕТАЛИ ==================== */
 .modal-overlay {
   position: fixed;
   inset: 0;
@@ -789,6 +745,38 @@ html, body {
   cursor: pointer;
 }
 
+.btn-primary {
+  background: var(--accent);
+  border: none;
+  color: #fff;
+  font-weight: 700;
+  padding: 12px 20px;
+  border-radius: 14px;
+  cursor: pointer;
+}
+
+.btn-primary.full-width { width: 100%; }
+
+.input-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.input-group label {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.input-group input {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border-glass);
+  border-radius: 12px;
+  padding: 10px 14px;
+  color: #fff;
+  outline: none;
+}
+
 /* Кошелек и Магазин */
 .wallet-balance-card {
   background: linear-gradient(135deg, rgba(37, 99, 235, 0.2), rgba(124, 58, 237, 0.15));
@@ -896,85 +884,6 @@ html, body {
   border-radius: 12px;
   cursor: pointer;
   white-space: nowrap;
-}
-
-/* Формы и кнопки */
-.input-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.input-group label {
-  font-size: 0.8rem;
-  color: var(--text-muted);
-}
-
-.input-group input {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid var(--border-glass);
-  border-radius: 12px;
-  padding: 10px 14px;
-  color: #fff;
-  outline: none;
-}
-
-.input-tip {
-  font-size: 0.72rem;
-  color: var(--text-muted);
-}
-
-.segmented-control {
-  display: flex;
-  background: rgba(255, 255, 255, 0.05);
-  border-radius: 12px;
-  padding: 4px;
-  gap: 4px;
-}
-
-.seg-btn {
-  flex: 1;
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
-  padding: 8px;
-  border-radius: 8px;
-  font-size: 0.82rem;
-  cursor: pointer;
-}
-
-.seg-btn.active {
-  background: var(--accent);
-  color: #fff;
-  font-weight: 600;
-}
-
-.btn-primary {
-  background: var(--accent);
-  border: none;
-  color: #fff;
-  font-weight: 700;
-  padding: 12px 20px;
-  border-radius: 14px;
-  cursor: pointer;
-}
-
-.btn-primary.full-width { width: 100%; }
-
-.btn-danger-outline {
-  background: transparent;
-  border: 1px solid rgba(239, 68, 68, 0.4);
-  color: #ef4444;
-  padding: 10px;
-  border-radius: 12px;
-  cursor: pointer;
-}
-
-.profile-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-top: 10px;
 }
 
 /* Тосты */
