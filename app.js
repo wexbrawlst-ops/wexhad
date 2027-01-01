@@ -24,9 +24,11 @@ const store = {
 
 // --- Состояние ---
 let user = null;
-let pendingAuth = null;
-let otpInput = null;
-let verifyButton = null;
+let authMode = "register";
+let currentChat = null;
+let selectedMsg = null;
+let mediaRec = null;
+let mediaChunks = [];
 
 let chats = store.get("chats", [
   {
@@ -60,11 +62,6 @@ let settings = store.get("settings", {
   theme: "midnight",
   wallpaper: null
 });
-
-let currentChat = null;
-let selectedMsg = null;
-let mediaRec = null;
-let mediaChunks = [];
 
 const save = () => {
   store.set("user", user);
@@ -218,129 +215,56 @@ function applySettings() {
   $("notifToggle").checked = !!settings.notif;
 }
 
-// --- Поле для кода ---
-function createOtpControls() {
-  if (otpInput) return;
+// --- Авторизация ---
+let passwordConfirm = $("authPasswordConfirm");
 
-  otpInput = document.createElement("input");
-
-  otpInput.type = "text";
-  otpInput.id = "otpCode";
-  otpInput.placeholder = "6-значный код из письма";
-  otpInput.inputMode = "numeric";
-  otpInput.maxLength = 6;
-  otpInput.autocomplete = "one-time-code";
-
-  otpInput.style.cssText =
-    "display:none;width:100%;margin-top:12px;padding:14px;border-radius:12px;";
-
-  verifyButton = document.createElement("button");
-
-  verifyButton.type = "button";
-  verifyButton.textContent = "Подтвердить код";
-  verifyButton.className = $("authBtn").className;
-  verifyButton.style.display = "none";
-  verifyButton.style.marginTop = "12px";
-
-  $("authBtn").insertAdjacentElement("afterend", otpInput);
-  otpInput.insertAdjacentElement("afterend", verifyButton);
-
-  verifyButton.onclick = verifyEmailCode;
+if (!passwordConfirm) {
+  passwordConfirm = document.createElement("input");
+  passwordConfirm.id = "authPasswordConfirm";
+  passwordConfirm.type = "password";
+  passwordConfirm.placeholder = "Повторите пароль";
+  passwordConfirm.autocomplete = "new-password";
+  $("authPassword").insertAdjacentElement("afterend", passwordConfirm);
 }
 
-// --- Авторизация Supabase ---
-$("authBtn").onclick = async () => {
-  const nick = $("authNick").value.trim();
-  const username = $("authUser").value.trim().replace(/^@/, "");
-  const mail = $("authMail").value.trim().toLowerCase();
+function setAuthMode(mode) {
+  authMode = mode;
 
-  if (!nick || !username || !mail) {
-    return toast("Заполните все поля");
-  }
+  const register = mode === "register";
 
-  if (!/^[a-zA-Z0-9_]{3,20}$/.test(username)) {
-    return toast("Юзернейм: буквы/цифры/_, 3-20");
-  }
+  $("authTitle").textContent = register ? "Регистрация" : "Вход";
+  $("authBtn").textContent = register ? "Зарегистрироваться" : "Войти";
+  $("authModeBtn").textContent = register
+    ? "Уже есть аккаунт? Войти"
+    : "Нет аккаунта? Зарегистрироваться";
 
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) {
-    return toast("Проверьте адрес почты");
-  }
+  $("registerFields").classList.toggle("hidden", !register);
+  passwordConfirm.classList.toggle("hidden", !register);
 
-  createOtpControls();
+  $("authPassword").autocomplete = register
+    ? "new-password"
+    : "current-password";
 
-  $("authBtn").disabled = true;
+  $("authHint").textContent = register
+    ? "Создай аккаунт WexHaD"
+    : "Войди в свой аккаунт WexHaD";
+}
 
-  const { error } = await supabase.auth.signInWithOtp({
-    email: mail,
-    options: {
-      shouldCreateUser: true,
-      data: {
-        nick,
-        username
-      }
-    }
-  });
-
-  $("authBtn").disabled = false;
-
-  if (error) {
-    console.error(error);
-    return toast("Ошибка отправки: " + error.message);
-  }
-
-  pendingAuth = { nick, username, mail };
-
-  otpInput.style.display = "block";
-  verifyButton.style.display = "block";
-
-  $("authBtn").textContent = "Отправить код ещё раз";
-
-  toast("Код отправлен на почту");
-  otpInput.focus();
+$("authModeBtn").onclick = () => {
+  setAuthMode(authMode === "register" ? "login" : "register");
 };
 
-// --- Проверка кода и создание профиля ---
-async function verifyEmailCode() {
-  if (!pendingAuth) {
-    return toast("Сначала запросите код");
-  }
-
-  const token = otpInput.value.trim();
-
-  if (!/^\d{6}$/.test(token)) {
-    return toast("Введите 6 цифр");
-  }
-
-  verifyButton.disabled = true;
-
-  const { data, error } = await supabase.auth.verifyOtp({
-    email: pendingAuth.mail,
-    token,
-    type: "email"
-  });
-
-  verifyButton.disabled = false;
-
-  if (error) {
-    console.error(error);
-    return toast("Неверный код или срок его действия истёк");
-  }
-
-  const authUser = data.user;
-
-  if (!authUser) {
-    return toast("Не удалось получить аккаунт");
-  }
-
-  const { data: profile, error: readError } = await supabase
+async function loadProfile(authUser, newNick = "", newUsername = "") {
+  const { data: profile, error } = await supabase
     .from("profiles")
     .select("*")
     .eq("id", authUser.id)
     .maybeSingle();
 
-  if (readError) {
-    console.error(readError);
-    return toast("Ошибка загрузки профиля: " + readError.message);
+  if (error) {
+    console.error(error);
+    toast("Ошибка загрузки профиля: " + error.message);
+    return false;
   }
 
   let finalProfile = profile;
@@ -348,8 +272,8 @@ async function verifyEmailCode() {
   if (!finalProfile) {
     const newProfile = {
       id: authUser.id,
-      nick: pendingAuth.nick,
-      username: pendingAuth.username
+      nick: newNick || authUser.user_metadata?.nick || "Пользователь",
+      username: newUsername || authUser.user_metadata?.username || ""
     };
 
     const { data: inserted, error: insertError } = await supabase
@@ -360,7 +284,8 @@ async function verifyEmailCode() {
 
     if (insertError) {
       console.error(insertError);
-      return toast("Ошибка создания профиля: " + insertError.message);
+      toast("Ошибка создания профиля: " + insertError.message);
+      return false;
     }
 
     finalProfile = inserted;
@@ -374,19 +299,115 @@ async function verifyEmailCode() {
     avatar: finalProfile.avatar_url || null
   };
 
-  pendingAuth = null;
-
-  otpInput.value = "";
-  otpInput.style.display = "none";
-  verifyButton.style.display = "none";
-
-  $("authBtn").textContent = "Получить код";
-
   save();
   showApp();
-
-  toast("Добро пожаловать в WexHaD!");
+  return true;
 }
+
+$("authBtn").onclick = async () => {
+  const nick = $("authNick").value.trim();
+  const username = $("authUser").value.trim().replace(/^@/, "");
+  const mail = $("authMail").value.trim().toLowerCase();
+  const password = $("authPassword").value;
+  const confirmPassword = passwordConfirm.value;
+
+  if (!mail || !password) {
+    return toast("Заполните почту и пароль");
+  }
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) {
+    return toast("Проверьте адрес почты");
+  }
+
+  if (password.length < 6) {
+    return toast("Пароль должен быть не короче 6 символов");
+  }
+
+  $("authBtn").disabled = true;
+
+  try {
+    if (authMode === "register") {
+      if (!nick || !username) {
+        $("authBtn").disabled = false;
+        return toast("Заполните имя и юзернейм");
+      }
+
+      if (!/^[a-zA-Z0-9_]{3,20}$/.test(username)) {
+        $("authBtn").disabled = false;
+        return toast("Юзернейм: буквы, цифры и _, 3-20 символов");
+      }
+
+      if (password !== confirmPassword) {
+        $("authBtn").disabled = false;
+        return toast("Пароли не совпадают");
+      }
+
+      const { data, error } = await supabase.auth.signUp({
+        email: mail,
+        password,
+        options: {
+          data: {
+            nick,
+            username
+          }
+        }
+      });
+
+      if (error) {
+        console.error(error);
+        $("authBtn").disabled = false;
+        return toast("Ошибка регистрации: " + error.message);
+      }
+
+      if (!data.user) {
+        $("authBtn").disabled = false;
+        return toast("Не удалось создать аккаунт");
+      }
+
+      if (!data.session) {
+        $("authBtn").disabled = false;
+        return toast("Аккаунт создан. Проверьте почту для подтверждения.");
+      }
+
+      const success = await loadProfile(data.user, nick, username);
+
+      $("authBtn").disabled = false;
+
+      if (success) {
+        toast("Аккаунт создан! Добро пожаловать!");
+      }
+
+    } else {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: mail,
+        password
+      });
+
+      if (error) {
+        console.error(error);
+        $("authBtn").disabled = false;
+        return toast("Ошибка входа: " + error.message);
+      }
+
+      if (!data.user) {
+        $("authBtn").disabled = false;
+        return toast("Не удалось войти");
+      }
+
+      const success = await loadProfile(data.user);
+
+      $("authBtn").disabled = false;
+
+      if (success) {
+        toast("С возвращением!");
+      }
+    }
+  } catch (err) {
+    console.error(err);
+    $("authBtn").disabled = false;
+    toast("Произошла ошибка. Попробуйте ещё раз.");
+  }
+};
 
 // --- Выход ---
 $("logoutBtn").onclick = async () => {
@@ -402,6 +423,7 @@ $("logoutBtn").onclick = async () => {
   user = null;
   save();
   showAuth();
+  setAuthMode("login");
 };
 
 // --- Вкладки ---
@@ -869,14 +891,14 @@ $("newFolderBtn").onclick = () => {
   if (!name) return;
 
   folders.push({
-    id: Date.now(),
-    name,
-    icon: "📁",
-    customIcon: false
-  });
+  id: Date.now(),
+  name,
+  icon: "📁",
+  customIcon: false
+});
 
-  save();
-  renderFolders();
+save();
+renderFolders();
 };
 
 function openIconPicker(folder) {
@@ -911,156 +933,3 @@ function openIconPicker(folder) {
 $("closeIconModal").onclick = () => {
   $("iconModal").classList.add("hidden");
 };
-
-// --- Профиль ---
-function renderProfile() {
-  $("profileNick").value = user?.nick || "";
-  $("profileUser").value = user?.username ? "@" + user.username : "";
-  $("profileMail").value = user?.mail || "";
-
-  const av = $("profileAvatar");
-
-  if (user?.avatar) {
-    av.style.backgroundImage = `url(${user.avatar})`;
-    av.textContent = "";
-  } else {
-    av.style.backgroundImage = "";
-    av.textContent = initials(user?.nick);
-  }
-}
-
-$("profileNick").oninput = e => {
-  if (!user) return;
-  user.nick = e.target.value;
-  save();
-};
-
-$("profileUser").oninput = e => {
-  if (!user) return;
-  user.username = e.target.value.replace(/^@/, "");
-  save();
-};
-
-$("profileMail").oninput = e => {
-  if (!user) return;
-  user.mail = e.target.value;
-  save();
-};
-
-$("avatarInput").onchange = e => {
-  if (!user) return;
-
-  fileToDataURL(e.target.files[0], url => {
-    user.avatar = url;
-    save();
-    renderProfile();
-  });
-};
-
-// --- Настройки ---
-$("fontSize").oninput = e => {
-  settings.fontSize = +e.target.value;
-
-  $("fontSizeVal").textContent = settings.fontSize;
-
-  document.body.style.setProperty(
-    "--fs",
-    settings.fontSize + "px"
-  );
-
-  save();
-};
-
-$("notifToggle").onchange = async e => {
-  if (e.target.checked) {
-    if (!("Notification" in window)) {
-      toast("Ваш браузер не поддерживает уведомления");
-      e.target.checked = false;
-      return;
-    }
-
-    const p = await Notification.requestPermission();
-
-    if (p !== "granted") {
-      toast("Разрешение отклонено");
-      e.target.checked = false;
-      return;
-    }
-  }
-
-  settings.notif = e.target.checked;
-  save();
-};
-
-function notify(title, body) {
-  if (!settings.notif || Notification.permission !== "granted") return;
-
-  try {
-    new Notification(title, { body });
-  } catch {}
-}
-
-$("wallpaperInput").onchange = e => {
-  fileToDataURL(e.target.files[0], url => {
-    settings.wallpaper = url;
-    save();
-    applyWallpaper(url);
-  });
-};
-
-$("resetWallpaper").onclick = () => {
-  settings.wallpaper = null;
-  save();
-  applyWallpaper(null);
-};
-
-// --- Запуск приложения ---
-function renderAll() {
-  renderChats();
-  renderFolders();
-  renderProfile();
-  renderThemes();
-}
-
-async function startApp() {
-  showAuth();
-
-  const { data, error } = await supabase.auth.getSession();
-
-  if (error) {
-    console.error(error);
-    return toast("Ошибка подключения к аккаунту");
-  }
-
-  const sessionUser = data.session?.user;
-
-  if (!sessionUser) return;
-
-  const { data: profile, error: profileError } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", sessionUser.id)
-    .maybeSingle();
-
-  if (profileError) {
-    console.error(profileError);
-    return toast("Ошибка загрузки профиля");
-  }
-
-  if (!profile) {
-    return toast("Профиль не найден. Войдите заново.");
-  }
-
-  user = {
-    id: sessionUser.id,
-    nick: profile.nick,
-    username: profile.username,
-    mail: sessionUser.email,
-    avatar: profile.avatar_url || null
-  };
-
-  save();
-  showApp();
-}
-
-startApp();
