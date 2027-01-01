@@ -1,10 +1,10 @@
 /* ==========================================================================
-   WexHaD Messenger — Полный CSS-модуль оформления (Production v3.0)
+   WexHaD Messenger — Полный CSS-модуль оформления (Production v3.1)
    ========================================================================== */
 
 :root {
     --bg-main: #0c0d11;
-    --bg-sidebar: rgba(18, 19, 26, 0.85);
+    --bg-sidebar: rgba(18, 19, 26, 0.88);
     --bg-card: rgba(28, 30, 41, 0.75);
     --bg-glass: rgba(255, 255, 255, 0.05);
     --border-glass: rgba(255, 255, 255, 0.09);
@@ -35,7 +35,7 @@ body, html {
     font-family: var(--font-main);
 }
 
-/* 1. ПРЕЛОАДЕР (ЗАЩИЩЕННЫЙ, НЕ БЛОКИРУЕТ СТРАНИЦУ) */
+/* 1. ПРЕЛОАДЕР */
 .app-preloader {
     position: fixed;
     inset: 0;
@@ -54,10 +54,7 @@ body, html {
     display: none !important;
 }
 
-.preloader-content {
-    text-align: center;
-}
-
+.preloader-content { text-align: center; }
 .preloader-gem {
     font-size: 3rem;
     margin-bottom: 12px;
@@ -78,12 +75,7 @@ body, html {
     -webkit-text-fill-color: transparent;
 }
 
-.preloader-subtitle {
-    font-size: 0.85rem;
-    color: var(--text-muted);
-    margin-top: 6px;
-}
-
+.preloader-subtitle { font-size: 0.85rem; color: var(--text-muted); margin-top: 6px; }
 .preloader-spinner {
     width: 36px;
     height: 36px;
@@ -94,11 +86,9 @@ body, html {
     animation: spin 0.8s linear infinite;
 }
 
-@keyframes spin {
-    to { transform: rotate(360deg); }
-}
+@keyframes spin { to { transform: rotate(360deg); } }
 
-/* 2. ЛЕЙАУТ МЕССЕНДЖЕРА */
+/* 2. ЛЕЙАУТ */
 .messenger-layout {
     display: flex;
     width: 100vw;
@@ -106,7 +96,6 @@ body, html {
     overflow: hidden;
 }
 
-/* САЙДБАР */
 .sidebar {
     width: 360px;
     height: 100%;
@@ -126,12 +115,7 @@ body, html {
     border-bottom: 1px solid var(--border-glass);
 }
 
-.brand-box {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
+.brand-box { display: flex; align-items: center; gap: 8px; }
 .brand-icon { font-size: 1.4rem; }
 .brand-name { font-weight: 900; font-size: 1.2rem; }
 .brand-ver { font-size: 0.7rem; color: var(--accent); font-weight: 800; background: rgba(99,102,241,0.15); padding: 2px 6px; border-radius: 6px; }
@@ -190,17 +174,8 @@ body, html {
 }
 .tab-btn.active { background: rgba(255,255,255,0.08); color: #fff; }
 
-.chat-list {
-    flex: 1;
-    overflow-y: auto;
-    padding: 8px;
-}
-.chat-list-placeholder {
-    text-align: center;
-    padding: 32px 16px;
-    color: var(--text-muted);
-    font-size: 0.85rem;
-}
+.chat-list { flex: 1; overflow-y: auto; padding: 8px; }
+.chat-list-placeholder { text-align: center; padding: 32px 16px; color: var(--text-muted); font-size: 0.85rem; }
 
 .sidebar-user-card {
     border-top: 1px solid var(--border-glass);
@@ -210,7 +185,7 @@ body, html {
 }
 .sidebar-user-card:hover { background: rgba(255,255,255,0.04); }
 
-/* ПРАВАЯ ЧАСТЬ: АКТИВНЫЙ ЧАТ */
+/* АКТИВНЫЙ ЧАТ */
 .active-chat-container {
     flex: 1;
     display: flex;
@@ -232,14 +207,7 @@ body, html {
 }
 
 .chat-header-left { display: flex; align-items: center; gap: 12px; }
-.mobile-back-btn {
-    display: none;
-    background: none;
-    border: none;
-    color: #fff;
-    cursor: pointer;
-}
-
+.mobile-back-btn { display: none; background: none; border: none; color: #fff; cursor: pointer; }
 .chat-title-main { font-weight: 800; font-size: 1.05rem; }
 .chat-title-sub { font-size: 0.75rem; color: var(--text-muted); }
 
@@ -264,12 +232,7 @@ body, html {
     flex-direction: column;
 }
 
-.feed-placeholder {
-    margin: auto;
-    text-align: center;
-    max-width: 320px;
-    color: var(--text-muted);
-}
+.feed-placeholder { margin: auto; text-align: center; max-width: 320px; color: var(--text-muted); }
 .placeholder-icon { font-size: 2.8rem; margin-bottom: 12px; }
 
 .chat-input-dock {
@@ -280,11 +243,7 @@ body, html {
     border-top: 1px solid var(--border-glass);
 }
 
-.input-controls-box {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-}
+.input-controls-box { display: flex; align-items: center; gap: 12px; }
 .input-controls-box input {
     flex: 1;
     padding: 14px 18px;
@@ -314,15 +273,12 @@ body, html {
 .btn-send:active { transform: scale(0.97); }
 
 /* ==========================================================================
-   3. РОСКОШНОЕ ЗОЛОТОЕ СВЕЧЕНИЕ OWNER И ПОДАРКОВ (БЕЗ ОБРЕЗОК)
+   3. РОСКОШНОЕ ЗОЛОТОЕ СВЕЧЕНИЕ OWNER И ПОДАРКОВ
    ========================================================================== */
-
-/* Снятие любых обрезаний с контейнеров */
 .profile-avatar-wrapper, .chat-title-box, .sidebar-user-card, .profile-hero, .message-bubble {
     overflow: visible !important;
 }
 
-/* Бейдж Создателя */
 .owner-badge {
     position: relative !important;
     z-index: 100 !important;
@@ -358,7 +314,6 @@ body, html {
     }
 }
 
-/* Золотой ник Создателя */
 .owner-nick, .grad-gold {
     background: var(--gold-grad) !important;
     -webkit-background-clip: text !important;
@@ -368,7 +323,6 @@ body, html {
     display: inline-block !important;
 }
 
-/* Надетый подарок (неон-фильтр) */
 .gold-gift {
     display: inline-block !important;
     vertical-align: middle !important;
@@ -384,7 +338,6 @@ body, html {
     100% { transform: scale(1.12) rotate(4deg); }
 }
 
-/* 3D Корона над аватаром */
 .avatar-crown-3d {
     position: absolute !important;
     top: -16px !important;
@@ -403,7 +356,72 @@ body, html {
     100% { transform: translateX(-50%) translateY(-5px) rotate(4deg); }
 }
 
-/* 4. МОДАЛЬНЫЕ ОКНА */
+/* 4. СООБЩЕНИЯ, ЧЕКИ И РЕАКЦИИ */
+.msg-sender-line {
+    font-size: 0.78rem;
+    font-weight: 800;
+    margin-bottom: 5px;
+    display: flex;
+    align-items: center;
+}
+
+.cheque-card {
+    background: rgba(245, 158, 11, 0.12);
+    border: 1px solid rgba(245, 158, 11, 0.4);
+    border-radius: 14px;
+    padding: 12px 14px;
+    margin: 4px 0;
+}
+.cheque-header { font-weight: 900; font-size: 1.05rem; color: #f59e0b; display: flex; align-items: center; gap: 8px; }
+.cheque-status { font-size: 0.8rem; color: #e2e8f0; margin: 6px 0; }
+.claim-cheque-btn {
+    background: #f59e0b;
+    color: #000;
+    font-weight: 900;
+    border: none;
+    border-radius: 10px;
+    padding: 8px 16px;
+    cursor: pointer;
+    font-size: 0.82rem;
+    transition: transform 0.1s;
+}
+.claim-cheque-btn:active { transform: scale(0.96); }
+
+.rx-bar { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.rx-tag {
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    padding: 3px 8px;
+    border-radius: 12px;
+    font-size: 0.74rem;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    user-select: none;
+}
+.rx-tag:hover { background: rgba(255, 255, 255, 0.18); }
+
+.rx-picker {
+    display: none;
+    gap: 6px;
+    background: rgba(23, 24, 33, 0.95);
+    border: 1px solid var(--border-glass);
+    border-radius: 16px;
+    padding: 4px 8px;
+    margin-top: 4px;
+}
+.message-row:hover .rx-picker { display: flex; }
+.rx-pick-btn {
+    background: none;
+    border: none;
+    font-size: 1rem;
+    cursor: pointer;
+    transition: transform 0.15s;
+}
+.rx-pick-btn:hover { transform: scale(1.3); }
+
+/* 5. МОДАЛЬНЫЕ ОКНА */
 .modal-overlay {
     position: fixed;
     inset: 0;
@@ -424,12 +442,6 @@ body, html {
     border-radius: 24px;
     box-shadow: 0 20px 50px rgba(0,0,0,0.6);
     overflow: hidden;
-    animation: modalIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-@keyframes modalIn {
-    from { opacity: 0; transform: scale(0.94) translateY(10px); }
-    to { opacity: 1; transform: scale(1) translateY(0); }
 }
 
 .modal-top {
@@ -444,10 +456,20 @@ body, html {
 
 .modal-body { padding: 24px; }
 
-/* Авторизация */
-.auth-card { max-width: 400px; text-align: center; }
-.auth-icon { font-size: 2.8rem; margin-bottom: 8px; }
-.auth-inputs { display: flex; flex-direction: column; gap: 14px; text-align: left; margin-top: 20px; }
+/* Профиль */
+.profile-hero { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; }
+.profile-avatar-large img { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; }
+.profile-nick-line { font-size: 1.15rem; font-weight: 800; display: flex; align-items: center; }
+.profile-handle-line { font-size: 0.85rem; color: var(--text-muted); font-family: var(--font-mono); }
+.profile-stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 20px; }
+.stat-box { background: var(--bg-glass); border: 1px solid var(--border-glass); padding: 12px; border-radius: 14px; text-align: center; }
+.stat-label { font-size: 0.72rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase; }
+.stat-value { font-size: 1.1rem; font-weight: 900; margin-top: 4px; }
+.text-gold { color: #f59e0b; }
+.section-subtitle { font-size: 0.85rem; font-weight: 800; color: var(--text-muted); text-transform: uppercase; margin-bottom: 10px; }
+.cooldown-notes { margin-top: 14px; font-size: 0.75rem; color: var(--text-muted); line-height: 1.4; }
+
+/* Формы */
 .input-group label { font-size: 0.8rem; font-weight: 700; color: var(--text-muted); margin-bottom: 6px; display: block; }
 .input-group input {
     width: 100%;
@@ -458,7 +480,6 @@ body, html {
     color: #fff;
     outline: none;
 }
-.auth-buttons { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .btn-primary { background: var(--accent-grad); border: none; color: #fff; font-weight: 800; padding: 12px; border-radius: 12px; cursor: pointer; }
 .btn-secondary { background: var(--bg-glass); border: 1px solid var(--border-glass); color: #fff; font-weight: 700; padding: 12px; border-radius: 12px; cursor: pointer; }
 
@@ -475,26 +496,34 @@ body, html {
 }
 .highlight-left { display: flex; align-items: center; gap: 12px; }
 .crown-big { font-size: 2rem; }
-.btn-gold-action {
-    background: var(--gold-grad);
-    border: none;
-    color: #000;
-    font-weight: 900;
-    padding: 8px 16px;
-    border-radius: 12px;
-    cursor: pointer;
-}
+.btn-gold-action { background: var(--gold-grad); border: none; color: #000; font-weight: 900; padding: 8px 16px; border-radius: 12px; cursor: pointer; }
+
 .gifts-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 12px; }
-.gift-item {
+.gift-card {
     background: var(--bg-glass);
     border: 1px solid var(--border-glass);
     padding: 14px;
     border-radius: 14px;
     text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
 }
-.gift-emoji { font-size: 1.8rem; margin-bottom: 6px; }
-.gift-title { font-weight: 700; font-size: 0.85rem; }
-.gift-price { font-size: 0.75rem; color: #f59e0b; font-weight: 800; margin-top: 2px; }
+.gift-card-emoji { font-size: 2.2rem; margin-bottom: 6px; }
+.gift-card-title { font-weight: 800; font-size: 0.88rem; }
+.gift-card-price { font-size: 0.75rem; color: #f59e0b; font-weight: 800; margin: 4px 0 8px; }
+.gift-card-btn {
+    width: 100%;
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: none;
+    font-size: 0.75rem;
+    font-weight: 800;
+    cursor: pointer;
+}
+.btn-buy-gift { background: var(--accent); color: #fff; }
+.btn-equip-gift { background: #10b981; color: #fff; }
+.btn-unequip-gift { background: rgba(255,255,255,0.15); color: #fff; }
 
 /* Настройки */
 .setting-row { display: flex; align-items: center; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid var(--border-glass); }
@@ -502,12 +531,9 @@ body, html {
 .setting-desc { font-size: 0.75rem; color: var(--text-muted); margin-top: 2px; }
 .btn-danger { background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.4); color: #ef4444; font-weight: 800; padding: 10px 16px; border-radius: 12px; cursor: pointer; }
 
-/* Мобильная навигация */
+/* 6. МОБИЛЬНАЯ АДАПТАЦИЯ */
 .mobile-bottom-nav { display: none; }
 
-/* ==========================================================================
-   5. АДАПТИВНОСТЬ ДЛЯ СМАРТФОНОВ
-   ========================================================================== */
 @media (max-width: 768px) {
     .sidebar { width: 100%; border-right: none; }
     .active-chat-container { display: none; }
