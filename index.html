@@ -5,20 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>WexHaD — Next-Gen Messenger</title>
   
-  <!-- Шрифты -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   
   <link rel="stylesheet" href="style.css" />
-  <!-- Supabase JS v2 -->
   <script src="https://esm.sh/@supabase/supabase-js@2" type="module"></script>
 </head>
 <body class="theme-dark glass-blur-medium">
 
   <div id="app-root" class="app-layout">
 
-    <!-- Левая боковая колонка (Чаты, поиск, кошелек) -->
+    <!-- ЛЕВАЯ КОЛОНКА (Сайдбар) -->
     <aside id="sidebar" class="sidebar">
       
       <!-- Шапка сайдбара -->
@@ -36,17 +34,20 @@
           </div>
         </div>
         <div class="header-actions">
+          <button class="btn-icon" id="btn-toggle-sound" title="Звуки сообщений">
+            <span class="icon" id="sound-icon-state">🔊</span>
+          </button>
           <button class="btn-icon" id="btn-open-wallet" title="WellTon Кошелек">
             <span class="icon">⚡</span>
             <span class="badge-dot" id="mining-status-dot"></span>
           </button>
-          <button class="btn-icon" id="btn-open-profile" title="Профиль">
+          <button class="btn-icon" id="btn-open-profile" title="Настройки профиля">
             <span class="icon">⚙️</span>
           </button>
         </div>
       </header>
 
-      <!-- Поиск пользователей и чатов -->
+      <!-- Поиск пользователей -->
       <div class="search-section">
         <div class="search-bar">
           <span class="search-icon">🔍</span>
@@ -72,7 +73,7 @@
         </div>
       </div>
 
-      <!-- Мобильная нижняя навигация -->
+      <!-- Мобильная навигация снизу -->
       <nav class="mobile-bottom-nav">
         <button class="mob-nav-btn active" id="mob-nav-chats">
           <span class="mob-icon">💬</span>
@@ -82,10 +83,6 @@
           <span class="mob-icon">⚡</span>
           <span class="mob-label">WellTon</span>
         </button>
-        <button class="mob-nav-btn" id="mob-nav-search">
-          <span class="mob-icon">🔍</span>
-          <span class="mob-label">Поиск</span>
-        </button>
         <button class="mob-nav-btn" id="mob-nav-profile">
           <span class="mob-icon">👤</span>
           <span class="mob-label">Профиль</span>
@@ -94,17 +91,17 @@
 
     </aside>
 
-    <!-- Главная панель: Окно переписки -->
+    <!-- ПРАВАЯ ОБЛАСТЬ (Окно переписки) -->
     <main id="chat-view" class="chat-view empty-state">
       
       <!-- Заглушка, когда чат не выбран -->
       <div class="no-chat-selected" id="no-chat-placeholder">
         <div class="placeholder-art">💬</div>
         <h2>Выберите или начните чат</h2>
-        <p>Напишите WexBot с искусственным интеллектом Gemini, создайте перевод или найдите собеседника через @username.</p>
+        <p>Задайте вопрос WexBot с ИИ Gemini, создайте чек или найдите пользователя через поиск по @username.</p>
       </div>
 
-      <!-- Активный чат -->
+      <!-- Активный контейнер открытого чата -->
       <section class="active-chat-container hidden" id="active-chat-container">
         
         <!-- Шапка открытого чата -->
@@ -127,18 +124,16 @@
           </div>
 
           <div class="chat-header-actions">
-            <button class="btn-icon" id="btn-send-cheque-modal" title="Отправить WellTon чек в чат">
+            <button class="btn-icon" id="btn-send-cheque-modal" title="Выписать WellTon Чек в чат">
               <span>🧾</span>
             </button>
           </div>
         </header>
 
         <!-- Лента сообщений -->
-        <div class="messages-feed" id="messages-feed">
-          <!-- Сообщения генерируются динамически через app.js -->
-        </div>
+        <div class="messages-feed" id="messages-feed"></div>
 
-        <!-- Нижняя панель ввода сообщения -->
+        <!-- Поле ввода сообщения внизу -->
         <footer class="chat-input-dock" id="chat-input-dock">
           <div class="input-glass-box">
             <textarea id="message-text-input" rows="1" placeholder="Напишите сообщение... (WexBot ответит через ИИ)"></textarea>
@@ -160,7 +155,7 @@
 
   <!-- ==================== МОДАЛЬНЫЕ ОКНА ==================== -->
 
-  <!-- Модалка: Профиль, Градиенты и Корона -->
+  <!-- Модалка: Профиль, Корона и Градиенты -->
   <div class="modal-overlay hidden" id="modal-profile">
     <div class="modal-window glass-card">
       <div class="modal-header">
@@ -169,7 +164,6 @@
       </div>
       <div class="modal-body profile-modal-body">
         
-        <!-- Аватарка и Корона -->
         <div class="profile-hero-card">
           <div class="avatar-wrap large-avatar" id="profile-modal-avatar-wrap">
             <div class="avatar" id="profile-modal-avatar">?</div>
@@ -180,17 +174,15 @@
               <span class="equipped-gift-badge" id="profile-modal-equipped-gift"></span>
             </div>
             <span class="hero-handle" id="profile-modal-handle">@username</span>
-            <div class="hero-badges" id="profile-modal-badges"></div>
           </div>
         </div>
 
-        <!-- Баланс в профиле -->
         <div class="profile-balance-strip">
           <span class="lbl">Баланс WellTon:</span>
           <span class="val"><strong id="profile-modal-balance">0.000</strong> WT</span>
         </div>
 
-        <!-- Корона на аватарку -->
+        <!-- Покупка Короны на аватарку -->
         <div class="crown-shop-card" id="crown-shop-card">
           <div class="crown-info">
             <span class="crown-icon">👑</span>
@@ -204,15 +196,15 @@
           </button>
         </div>
 
-        <!-- Витрина подарков и экипировка -->
+        <!-- Витрина купленных подарков -->
         <div class="profile-section">
-          <h4>Мои подарки (Нажмите, чтобы надеть рядом с ником)</h4>
+          <h4>Мои подарки (Кликните, чтобы надеть)</h4>
           <div class="gifts-rack" id="profile-gifts-rack">
             <div class="empty-gifts-note">У вас пока нет купленных подарков. Загляните в магазин!</div>
           </div>
         </div>
 
-        <!-- Кастомизация градиента ника -->
+        <!-- Градиенты ника -->
         <div class="profile-section">
           <h4>Градиент Никнейма (1.0 WT / Бесплатно для Owner)</h4>
           <div class="gradient-picker-grid">
@@ -224,7 +216,7 @@
           </div>
         </div>
 
-        <!-- Смена Ника и @username с кулдаунами -->
+        <!-- Смена данных с кулдауном -->
         <div class="profile-section">
           <h4>Личные данные</h4>
           <div class="input-group">
@@ -246,12 +238,12 @@
           </div>
         </div>
 
-        <!-- Настройки оформления -->
+        <!-- Стиль стекла -->
         <div class="profile-section">
           <h4>Стиль матового стекла</h4>
           <div class="segmented-control">
-            <button class="seg-btn active" data-glass="low">Низкий</button>
-            <button class="seg-btn" data-glass="medium">Средний</button>
+            <button class="seg-btn" data-glass="low">Низкий</button>
+            <button class="seg-btn active" data-glass="medium">Средний</button>
             <button class="seg-btn" data-glass="high">Ультра</button>
           </div>
         </div>
@@ -265,7 +257,7 @@
     </div>
   </div>
 
-  <!-- Модалка: WellTon Кошелек, Майнинг и Магазин -->
+  <!-- Модалка: WellTon Кошелек и Магазин -->
   <div class="modal-overlay hidden" id="modal-wallet">
     <div class="modal-window glass-card">
       <div class="modal-header">
@@ -274,7 +266,6 @@
       </div>
       <div class="modal-body">
         
-        <!-- Карточка баланса -->
         <div class="wallet-balance-card">
           <span class="wb-label">Баланс кошелька</span>
           <div class="wb-amount-row">
@@ -287,7 +278,6 @@
           </div>
         </div>
 
-        <!-- Магазин Подарков (Каждый можно купить строго 1 раз) -->
         <div class="shop-section">
           <h4>Магазин Подарков (1 подарок на аккаунт)</h4>
           <div class="shop-gifts-grid">
@@ -326,7 +316,6 @@
           </div>
         </div>
 
-        <!-- WexHaD Premium -->
         <div class="premium-promo-card">
           <div class="prem-text">
             <h4>WexHaD Premium 🌟</h4>
@@ -339,7 +328,7 @@
     </div>
   </div>
 
-  <!-- Модалка: Создание WellTon Чека -->
+  <!-- Модалка: Выписка Чека -->
   <div class="modal-overlay hidden" id="modal-cheque">
     <div class="modal-window glass-card sm">
       <div class="modal-header">
@@ -386,10 +375,9 @@
     </div>
   </div>
 
-  <!-- Всплывающие уведомления (Toasts) -->
+  <!-- Контейнер всплывающих уведомлений -->
   <div class="toast-container" id="toast-container"></div>
 
-  <!-- Основной модуль логики -->
   <script type="module" src="app.js"></script>
 </body>
 </html>
