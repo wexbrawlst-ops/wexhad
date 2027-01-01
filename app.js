@@ -24,7 +24,9 @@ let authMode = "register";
 let currentChat = null;
 let selectedMsg = null;
 let realtimeChannel = null;
+let inviteChannel = null;
 let chats = [];
+let pendingInvites = [];
 
 let folders = store.get("folders", [
   { id: 1, name: "Все чаты", icon: "📂" },
@@ -49,6 +51,15 @@ const fmtTime = t => {
   const d = new Date(t);
   return d.getHours().toString().padStart(2, "0") + ":" +
     d.getMinutes().toString().padStart(2, "0");
+};
+
+const fmtDate = t => {
+  if (!t) return "Неизвестно";
+  return new Date(t).toLocaleDateString("ru-RU", {
+    day: "2-digit",
+    month: "long",
+    year: "numeric"
+  });
 };
 
 function toast(msg) {
@@ -111,7 +122,9 @@ function applyTheme(name) {
   document.body.style.setProperty("--accent", t.a);
   document.body.style.setProperty("--accent2", t.a2);
 
-  if (!settings.wallpaper) $("wallpaper").style.backgroundImage = t.grad;
+  if (!settings.wallpaper && $("wallpaper")) {
+    $("wallpaper").style.backgroundImage = t.grad;
+  }
 
   settings.theme = name;
   save();
@@ -120,6 +133,7 @@ function applyTheme(name) {
 }
 
 function applyWallpaper(url) {
+  if (!$("wallpaper")) return;
   $("wallpaper").style.backgroundImage =
     url ? `url("${url}")` : (themes[settings.theme] || themes.midnight).grad;
 }
@@ -237,12 +251,15 @@ async function loadProfile(authUser, newNick = "", newUsername = "") {
     nick: p.nick,
     username: p.username,
     mail: authUser.email,
-    avatar: p.avatar_url || null
+    avatar: p.avatar_url || null,
+    createdAt: p.created_at || authUser.created_at || null
   };
 
   save();
   showApp();
   await loadChats();
+  await loadInvites();
+  subscribeToInvites();
   return true;
 }
 
@@ -331,11 +348,17 @@ $("logoutBtn").onclick = async () => {
     realtimeChannel = null;
   }
 
+  if (inviteChannel) {
+    await supabase.removeChannel(inviteChannel);
+    inviteChannel = null;
+  }
+
   const { error } = await supabase.auth.signOut();
   if (error) return toast("Не удалось выйти: " + error.message);
 
   user = null;
   chats = [];
+  pendingInvites = [];
   save();
   showAuth();
   setAuthMode("login");
@@ -389,31 +412,94 @@ async function loadChats() {
   }
 
   chats = (data || []).map(c => ({ ...c, messages: [] }));
+
+  // Получаем ник собеседника для каждого личного чата
+  const personalIds = chats
+    .filter(c => c.type === "chat")
+    .map(c => c.id);
+
+  if (personalIds.length) {
+    const { data: members, error: membersError } = await supabase
+      .from("chat_member")
+      .select("chat_id,user_id")
+      .in("chat_id", personalIds);
+
+    if (!membersError && members?.length) {
+      const otherIds = [...new Set(
+        members.filter(m => m.user_id !== user.id).map(m => m.user_id)
+      )];
+
+      if (otherIds.length) {
+        const { data: profiles } = await supabase
+          .from("profiles")
+          .select("id,nick,username,avatar_url")
+          .in("id", otherIds);
+
+        const profileMap = new Map((profiles || []).map(p => [p.id, p]));
+
+        chats.forEach(c => {
+          if (c.type !== "chat") return;
+          const member = members.find(
+            m => m.chat_id === c.id && m.user_id !== user.id
+          );
+          const p = member ? profileMap.get(member.user_id) : null;
+
+          if (p) {
+            c.displayName = p.nick || p.username || c.name;
+            c.otherUserId = p.id;
+            c.otherUsername = p.username;
+            c.otherAvatar = p.avatar_url;
+          }
+        });
+      }
+    }
+  }
+
   renderChats();
+}
+
+function chatDisplayName(c) {
+  return c.type === "chat" ? (c.displayName || c.name) : c.name;
 }
 
 function renderChats() {
   const box = $("chatList");
   if (!box) return;
 
-  box.replaceChildren(...chats.map(c => {
-    const item = document.createElement("div");
-    item.className = "list-item";
+  const inviteButton = document.createElement("div");
+  inviteButton.className = "list-item";
+  inviteButton.style.cursor = "pointer";
+  inviteButton.innerHTML = `
+    <div class="avatar">🤖</div>
+    <div style="flex:1;min-width:0">
+      <div class="name">WexHaD</div>
+      <div class="last">Приглашения и уведомления</div>
+    </div>
+    ${pendingInvites.length ? `<span class="invite-count">${pendingInvites.length}</span>` : ""}
+  `;
+  inviteButton.onclick = openInvitesModal;
 
-    const last = c.messages?.[c.messages.length - 1];
-    const preview = last?.text || "Нет сообщений";
-    const badge = c.type === "group" ? "👥" : c.type === "channel" ? "📣" : "";
+  box.replaceChildren(
+    inviteButton,
+    ...chats.map(c => {
+      const item = document.createElement("div");
+      item.className = "list-item";
 
-    item.innerHTML = `
-      <div class="avatar">${esc(c.icon || initials(c.name))}</div>
-      <div style="flex:1;min-width:0">
-        <div class="name">${esc(c.name)} ${badge}</div>
-        <div class="last">${esc(preview).slice(0,50)}</div>
-      </div>`;
+      const last = c.messages?.[c.messages.length - 1];
+      const preview = last?.text || "Нет сообщений";
+      const badge = c.type === "group" ? "👥" : c.type === "channel" ? "📣" : "";
 
-    item.onclick = () => openChat(c.id);
-    return item;
-  }));
+      item.innerHTML = `
+        <div class="avatar">${esc(c.icon || initials(chatDisplayName(c)))}</div>
+        <div style="flex:1;min-width:0">
+          <div class="name">${esc(chatDisplayName(c))} ${badge}</div>
+          <div class="last">${esc(preview).slice(0,50)}</div>
+        </div>`;
+
+      item.onclick = () => openChat(c.id);
+      return item;
+    })
+  );
 }
 
 // ОТКРЫТИЕ ЧАТА
@@ -422,11 +508,11 @@ async function openChat(id) {
   if (!chat) return;
 
   currentChat = chat;
-  $("chatName").textContent = chat.name;
+  $("chatName").textContent = chatDisplayName(chat);
   $("chatSub").textContent =
     chat.type === "channel" ? "канал" :
     chat.type === "group" ? "группа" : "личный чат";
-  $("chatAvatar").textContent = chat.icon || initials(chat.name);
+  $("chatAvatar").textContent = chat.icon || initials(chatDisplayName(chat));
 
   $("appScreen").classList.add("hidden");
   $("chatScreen").classList.remove("hidden");
@@ -480,7 +566,7 @@ async function loadMessages(chatId) {
   renderChats();
 }
 
-// REALTIME
+// REALTIME СООБЩЕНИЙ
 function subscribeToMessages(chatId) {
   if (realtimeChannel) supabase.removeChannel(realtimeChannel);
 
@@ -556,15 +642,13 @@ async function sendText() {
   $("sendBtn").disabled = true;
 
   const chatId = currentChat.id;
-  const { data, error } = await supabase
+  const { error } = await supabase
     .from("messages")
     .insert({
       chat_id: chatId,
       sender_id: user.id,
       text
-    })
-    .select()
-    .single();
+    });
 
   $("sendBtn").disabled = false;
 
@@ -695,8 +779,9 @@ function openForward(msg) {
     const item = document.createElement("div");
     item.className = "list-item";
     item.innerHTML = `
-      <div class="avatar">${esc(c.icon || initials(c.name))}</div>
-      <div class="name">${esc(c.name)}</div>`;
+      <div class="avatar">${esc(c.icon || initials(chatDisplayName(c)))}</div>
+      <div class="name">${esc(chatDisplayName(c))}</div>`;
+
     item.onclick = async () => {
       const { error } = await supabase
         .from("messages")
@@ -704,13 +789,13 @@ function openForward(msg) {
           chat_id: c.id,
           sender_id: user.id,
           text: msg.text || "",
-          forward_from: currentChat?.name || "WexHaD"
+          forward_from: chatDisplayName(currentChat)
         });
 
       if (error) {
         toast("Ошибка пересылки: " + error.message);
       } else {
-        toast("Переслано в " + c.name);
+        toast("Переслано в " + chatDisplayName(c));
         await loadMessages(c.id);
       }
 
@@ -763,7 +848,6 @@ async function createPersonalChat(username) {
   if (!currentUserId) return;
 
   username = username.trim().replace(/^@/, "").toLowerCase();
-
   if (!username) return;
 
   if (username === (user.username || "").toLowerCase()) {
@@ -816,7 +900,6 @@ async function createPersonalChat(username) {
     }
   }
 
-  // Создаём чат с ID из Supabase Auth
   const { data: newChat, error: chatError } = await supabase
     .from("chats")
     .insert({
@@ -833,7 +916,6 @@ async function createPersonalChat(username) {
     return toast("Ошибка создания чата: " + chatError.message);
   }
 
-  // СНАЧАЛА добавляем себя
   const { error: selfError } = await supabase
     .from("chat_member")
     .insert({
@@ -846,7 +928,6 @@ async function createPersonalChat(username) {
     return toast("Ошибка добавления себя: " + selfError.message);
   }
 
-  // ПОТОМ собеседника
   const { error: otherError } = await supabase
     .from("chat_member")
     .insert({
@@ -932,13 +1013,15 @@ $("searchBtn").onclick = async () => {
 
   const query = q.trim().replace(/^@/, "").toLowerCase();
 
-  const found = chats.find(c => c.name.toLowerCase().includes(query));
+  const found = chats.find(c =>
+    chatDisplayName(c).toLowerCase().includes(query)
+  );
 
   if (found) openChat(found.id);
   else toast("Чат не найден. Нажми +, чтобы создать новый.");
 };
 
-// ПРОСМОТР ПРОФИЛЯ СОБЕСЕДНИКА
+// МОДАЛЬНОЕ ОКНО ПРОФИЛЯ
 function createProfileModal() {
   let modal = $("otherProfileModal");
   if (modal) return modal;
@@ -956,7 +1039,7 @@ function createProfileModal() {
         style="width:90px;height:90px;margin:20px auto;font-size:32px"></div>
       <h2 id="otherProfileNick">Пользователь</h2>
       <p id="otherProfileUsername" class="muted"></p>
-      <p id="otherProfileMail" class="muted"></p>
+      <p id="otherProfileDate" class="muted"></p>
     </div>`;
 
   document.body.appendChild(modal);
@@ -969,8 +1052,46 @@ function createProfileModal() {
   return modal;
 }
 
+async function openProfileById(profileId) {
+  const { data: profile, error } = await supabase
+    .from("profiles")
+    .select("id,nick,username,avatar_url,created_at")
+    .eq("id", profileId)
+    .maybeSingle();
+
+  if (error) {
+    console.error(error);
+    return toast("Ошибка загрузки профиля: " + error.message);
+  }
+
+  if (!profile) return toast("Профиль не найден");
+
+  createProfileModal();
+
+  $("otherProfileNick").textContent = profile.nick || "Пользователь";
+  $("otherProfileUsername").textContent = profile.username
+    ? "@" + profile.username
+    : "Юзернейм не указан";
+  $("otherProfileDate").textContent =
+    "Регистрация: " + fmtDate(profile.created_at);
+
+  const avatar = $("otherProfileAvatar");
+  avatar.style.backgroundImage = profile.avatar_url
+    ? `url("${profile.avatar_url}")`
+    : "";
+  avatar.style.backgroundSize = "cover";
+  avatar.style.backgroundPosition = "center";
+  avatar.textContent = profile.avatar_url ? "" : initials(profile.nick);
+
+  $("otherProfileModal").classList.remove("hidden");
+}
+
 async function openOtherProfile() {
   if (!currentChat || !user) return;
+
+  if (currentChat.type !== "chat") {
+    return openChatInfo();
+  }
 
   const { data: members, error } = await supabase
     .from("chat_member")
@@ -988,43 +1109,470 @@ async function openOtherProfile() {
     return toast("В этом чате пока нет другого участника");
   }
 
-  const { data: profile, error: profileError } = await supabase
-    .from("profiles")
-    .select("id, nick, username, avatar_url")
-    .eq("id", other.user_id)
-    .maybeSingle();
-
-  if (profileError) {
-    console.error(profileError);
-    return toast("Ошибка загрузки профиля: " + profileError.message);
-  }
-
-  if (!profile) return toast("Профиль не найден");
-
-  createProfileModal();
-
-  $("otherProfileNick").textContent = profile.nick || "Пользователь";
-  $("otherProfileUsername").textContent = profile.username
-    ? "@" + profile.username
-    : "Юзернейм не указан";
-
-  $("otherProfileMail").textContent = "";
-
-  const avatar = $("otherProfileAvatar");
-  avatar.style.backgroundImage = profile.avatar_url
-    ? `url("${profile.avatar_url}")`
-    : "";
-  avatar.style.backgroundSize = "cover";
-  avatar.style.backgroundPosition = "center";
-  avatar.textContent = profile.avatar_url ? "" : initials(profile.nick);
-
-  $("otherProfileModal").classList.remove("hidden");
+  await openProfileById(other.user_id);
 }
 
 $("chatName").style.cursor = "pointer";
 $("chatAvatar").style.cursor = "pointer";
 $("chatName").onclick = openOtherProfile;
 $("chatAvatar").onclick = openOtherProfile;
+
+// МЕНЮ ЧАТА И ИНФОРМАЦИЯ
+function createChatInfoModal() {
+  let modal = $("chatInfoModal");
+  if (modal) return modal;
+
+  modal = document.createElement("div");
+  modal.id = "chatInfoModal";
+  modal.className = "modal hidden";
+
+  modal.innerHTML = `
+    <div class="glass" style="
+      max-width:390px;width:92%;max-height:80vh;overflow:auto;
+      margin:7vh auto;padding:20px;border-radius:20px">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <h2 style="margin:0">Информация о чате</h2>
+        <button id="closeChatInfo" class="icon-btn">✕</button>
+      </div>
+      <div id="chatInfoContent" style="margin-top:16px"></div>
+    </div>`;
+
+  document.body.appendChild(modal);
+
+  modal.addEventListener("click", e => {
+    if (e.target === modal || e.target.id === "closeChatInfo") {
+      modal.classList.add("hidden");
+    }
+  });
+
+  return modal;
+}
+
+async function openChatInfo() {
+  if (!currentChat || !user) return;
+
+  createChatInfoModal();
+
+  const content = $("chatInfoContent");
+  const owner = currentChat.created_by === user.id;
+  const isPersonal = currentChat.type === "chat";
+
+  content.innerHTML = `
+    <div style="text-align:center">
+      <div class="avatar" style="margin:auto;width:64px;height:64px">
+        ${esc(currentChat.icon || initials(chatDisplayName(currentChat)))}
+      </div>
+      <h3>${esc(chatDisplayName(currentChat))}</h3>
+      <p class="muted">${isPersonal ? "Личный чат" : currentChat.type === "group" ? "Группа" : "Канал"}</p>
+    </div>
+    <div style="display:grid;gap:10px;margin-top:18px">
+      <button id="showChatMembers" class="action-btn">👥 Участники</button>
+      ${owner && !isPersonal ? `<button id="renameChatBtn" class="action-btn">✏️ Изменить название</button>` : ""}
+      ${owner && !isPersonal ? `<button id="inviteChatBtn" class="action-btn">➕ Пригласить пользователя</button>` : ""}
+      ${owner && !isPersonal ? `<button id="manageInvitesBtn" class="action-btn">📨 Приглашения</button>` : ""}
+    </div>`;
+
+  $("chatInfoModal").classList.remove("hidden");
+
+  $("showChatMembers").onclick = () => showChatMembers();
+
+  if (owner && !isPersonal) {
+    $("renameChatBtn").onclick = renameCurrentChat;
+    $("inviteChatBtn").onclick = inviteToCurrentChat;
+    $("manageInvitesBtn").onclick = showOwnerInvites;
+  }
+}
+
+$("chatMenuBtn").onclick = openChatInfo;
+
+// УЧАСТНИКИ ЧАТА
+async function showChatMembers() {
+  if (!currentChat) return;
+
+  const { data: members, error } = await supabase
+    .from("chat_member")
+    .select("user_id,joined_at")
+    .eq("chat_id", currentChat.id);
+
+  if (error) {
+    console.error(error);
+    return toast("Ошибка загрузки участников: " + error.message);
+  }
+
+  const ids = [...new Set((members || []).map(m => m.user_id))];
+
+  let profiles = [];
+  if (ids.length) {
+    const result = await supabase
+      .from("profiles")
+      .select("id,nick,username,avatar_url,created_at")
+      .in("id", ids);
+
+    if (result.error) {
+      console.error(result.error);
+      return toast("Ошибка загрузки профилей: " + result.error.message);
+    }
+
+    profiles = result.data || [];
+  }
+
+  const map = new Map(profiles.map(p => [p.id, p]));
+  const content = $("chatInfoContent");
+
+  content.innerHTML = `
+    <h3>Участники (${members.length})</h3>
+    <div id="membersList" style="display:grid;gap:10px"></div>
+    <button id="backChatInfo" class="action-btn" style="margin-top:15px">← Назад</button>`;
+
+  const list = $("membersList");
+
+  list.replaceChildren(...members.map(m => {
+    const p = map.get(m.user_id) || {};
+    const item = document.createElement("div");
+
+    item.className = "list-item";
+    item.style.cursor = "pointer";
+    item.innerHTML = `
+      <div class="avatar">${esc(initials(p.nick || p.username || "U"))}</div>
+      <div style="flex:1;min-width:0">
+        <div class="name">${esc(p.nick || "Пользователь")}</div>
+        <div class="last">${p.username ? "@" + esc(p.username) : ""}</div>
+      </div>
+      ${m.user_id === currentChat.created_by ? "<span>👑</span>" : ""}`;
+
+    item.onclick = () => openProfileById(m.user_id);
+    return item;
+  }));
+
+  $("backChatInfo").onclick = openChatInfo;
+}
+
+async function renameCurrentChat() {
+  if (!currentChat || currentChat.created_by !== user.id) {
+    return toast("Только владелец может менять название");
+  }
+
+  const name = prompt("Новое название чата", currentChat.name);
+  if (!name?.trim()) return;
+
+  const { error } = await supabase.rpc("rename_chat", {
+    p_chat_id: currentChat.id,
+    p_new_name: name.trim()
+  });
+
+  if (error) {
+    console.error(error);
+    return toast("Ошибка переименования: " + error.message);
+  }
+
+  currentChat.name = name.trim();
+  await loadChats();
+
+  if (currentChat) {
+    $("chatName").textContent = chatDisplayName(currentChat);
+  }
+
+  toast("Название изменено");
+  openChatInfo();
+}
+
+// ПРИГЛАШЕНИЯ
+async function inviteToCurrentChat() {
+  if (!currentChat || currentChat.created_by !== user.id) {
+    return toast("Приглашать может только владелец");
+  }
+
+  const username = prompt("Введите username пользователя без @");
+  if (!username?.trim()) return;
+
+  const { data, error } = await supabase.rpc("create_chat_invite", {
+    p_chat_id: currentChat.id,
+    p_username: username.trim().replace(/^@/, "")
+  });
+
+  if (error) {
+    console.error(error);
+    return toast("Ошибка приглашения: " + error.message);
+  }
+
+  toast("Приглашение отправлено!");
+  openChatInfo();
+  return data;
+}
+
+// ЗАГРУЗКА МОИХ ПРИГЛАШЕНИЙ
+async function loadInvites() {
+  if (!user) return;
+
+  const { data, error } = await supabase
+    .from("chat_invites")
+    .select("id,chat_id,invited_by,invited_user_id,status,created_at")
+    .eq("invited_user_id", user.id)
+    .eq("status", "pending")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    console.error("INVITES ERROR:", error);
+    toast("Ошибка загрузки приглашений: " + error.message);
+    return;
+  }
+
+  const invites = data || [];
+  const chatIds = [...new Set(invites.map(i => i.chat_id))];
+  const ownerIds = [...new Set(invites.map(i => i.invited_by))];
+
+  let chatRows = [];
+  let ownerRows = [];
+
+  if (chatIds.length) {
+    const result = await supabase
+      .from("chats")
+      .select("id,name,type,icon,created_by")
+      .in("id", chatIds);
+
+    if (!result.error) chatRows = result.data || [];
+  }
+
+  if (ownerIds.length) {
+    const result = await supabase
+      .from("profiles")
+      .select("id,nick,username")
+      .in("id", ownerIds);
+
+    if (!result.error) ownerRows = result.data || [];
+  }
+
+  const chatMap = new Map(chatRows.map(c => [c.id, c]));
+  const ownerMap = new Map(ownerRows.map(p => [p.id, p]));
+
+  pendingInvites = invites.map(i => ({
+    ...i,
+    chat: chatMap.get(i.chat_id),
+    owner: ownerMap.get(i.invited_by)
+  })).filter(i => i.chat);
+
+  renderChats();
+}
+
+// ВНУТРЕННИЙ БОТ WEXHAD
+function openInvitesModal() {
+  let modal = $("invitesModal");
+
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "invitesModal";
+    modal.className = "modal hidden";
+
+    modal.innerHTML = `
+      <div class="glass" style="
+        max-width:390px;width:92%;max-height:80vh;overflow:auto;
+        margin:7vh auto;padding:20px;border-radius:20px">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <h2 style="margin:0">🤖 WexHaD</h2>
+          <button id="closeInvites" class="icon-btn">✕</button>
+        </div>
+        <p class="muted">Системные уведомления и приглашения</p>
+        <div id="invitesList" style="display:grid;gap:12px"></div>
+      </div>`;
+
+    document.body.appendChild(modal);
+
+    modal.addEventListener("click", e => {
+      if (e.target === modal || e.target.id === "closeInvites") {
+        modal.classList.add("hidden");
+      }
+    });
+  }
+
+  renderInvites();
+  modal.classList.remove("hidden");
+}
+
+function renderInvites() {
+  const list = $("invitesList");
+  if (!list) return;
+
+  if (!pendingInvites.length) {
+    list.innerHTML = `
+      <div style="text-align:center;padding:25px">
+        <div style="font-size:36px">📭</div>
+        <p>Новых приглашений нет</p>
+      </div>`;
+    return;
+  }
+
+  list.replaceChildren(...pendingInvites.map(invite => {
+    const item = document.createElement("div");
+    item.style.padding = "14px";
+    item.style.borderRadius = "14px";
+    item.style.background = "rgba(255,255,255,.07)";
+
+    const ownerName =
+      invite.owner?.nick ||
+      invite.owner?.username ||
+      "Пользователь";
+
+    item.innerHTML = `
+      <div style="font-weight:bold">🤖 WexHaD</div>
+      <p>
+        ${esc(ownerName)} приглашает вас
+        в ${invite.chat.type === "channel" ? "канал" : "группу"}
+        <b>${esc(invite.chat.name)}</b>.
+      </p>
+      <div style="display:flex;gap:8px">
+        <button class="acceptInvite action-btn">Принять</button>
+        <button class="declineInvite action-btn">Отклонить</button>
+      </div>`;
+
+    item.querySelector(".acceptInvite").onclick = () =>
+      answerInvite(invite.id, true);
+
+    item.querySelector(".declineInvite").onclick = () =>
+      answerInvite(invite.id, false);
+
+    return item;
+  }));
+}
+
+async function answerInvite(inviteId, accept) {
+  const functionName = accept
+    ? "accept_chat_invite"
+    : "decline_chat_invite";
+
+  const { error } = await supabase.rpc(functionName, {
+    p_invite_id: inviteId
+  });
+
+  if (error) {
+    console.error(error);
+    return toast("Ошибка обработки приглашения: " + error.message);
+  }
+
+  toast(accept ? "Вы вступили в чат!" : "Приглашение отклонено");
+
+  await loadInvites();
+  await loadChats();
+  renderInvites();
+}
+
+// ПРИГЛАШЕНИЯ ВЛАДЕЛЬЦА
+async function showOwnerInvites() {
+  if (!currentChat || currentChat.created_by !== user.id) return;
+
+  const { data, error } = await supabase
+    .from("chat_invites")
+    .select("id,invited_user_id,status,created_at")
+    .eq("chat_id", currentChat.id)
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    console.error(error);
+    return toast("Ошибка загрузки приглашений: " + error.message);
+  }
+
+  const rows = data || [];
+  const ids = [...new Set(rows.map(r => r.invited_user_id))];
+
+  let profiles = [];
+
+  if (ids.length) {
+    const result = await supabase
+      .from("profiles")
+      .select("id,nick,username")
+      .in("id", ids);
+
+    if (!result.error) profiles = result.data || [];
+  }
+
+  const map = new Map(profiles.map(p => [p.id, p]));
+  const content = $("chatInfoContent");
+
+  content.innerHTML = `
+    <h3>Приглашения</h3>
+    <div id="ownerInvitesList" style="display:grid;gap:10px"></div>
+    <button id="backOwnerInvites" class="action-btn" style="margin-top:15px">← Назад</button>`;
+
+  const list = $("ownerInvitesList");
+
+  if (!rows.length) {
+    list.textContent = "Приглашений пока нет";
+  } else {
+    list.replaceChildren(...rows.map(r => {
+      const p = map.get(r.invited_user_id) || {};
+      const item = document.createElement("div");
+
+      item.style.padding = "12px";
+      item.style.borderRadius = "12px";
+      item.style.background = "rgba(255,255,255,.07)";
+
+      const statusText = {
+        pending: "Ожидает ответа",
+        accepted: "Принято",
+        declined: "Отклонено",
+        cancelled: "Отменено"
+      }[r.status] || r.status;
+
+      item.innerHTML = `
+        <b>${esc(p.nick || "Пользователь")}</b>
+        <div class="muted">${p.username ? "@" + esc(p.username) : ""}</div>
+        <div>${esc(statusText)}</div>
+        ${r.status === "pending" ? `<button class="cancelInvite action-btn">Отменить</button>` : ""}`;
+
+      const cancel = item.querySelector(".cancelInvite");
+
+      if (cancel) {
+        cancel.onclick = async () => {
+          const { error } = await supabase.rpc("cancel_chat_invite", {
+            p_invite_id: r.id
+          });
+
+          if (error) {
+            console.error(error);
+            return toast("Ошибка отмены: " + error.message);
+          }
+
+          toast("Приглашение отменено");
+          showOwnerInvites();
+        };
+      }
+
+      return item;
+    }));
+  }
+
+  $("backOwnerInvites").onclick = openChatInfo;
+}
+
+// REALTIME ПРИГЛАШЕНИЙ
+function subscribeToInvites() {
+  if (!user) return;
+
+  if (inviteChannel) {
+    supabase.removeChannel(inviteChannel);
+    inviteChannel = null;
+  }
+
+  inviteChannel = supabase
+    .channel("invites-" + user.id)
+    .on("postgres_changes", {
+      event: "*",
+      schema: "public",
+      table: "chat_invites",
+      filter: "invited_user_id=eq." + user.id
+    }, async payload => {
+      await loadInvites();
+
+      if (payload.eventType === "INSERT") {
+        notify("WexHaD", "У вас новое приглашение!");
+        toast("🤖 WexHaD: новое приглашение!");
+      }
+    })
+    .subscribe(status => {
+      if (status === "CHANNEL_ERROR") {
+        console.warn("Realtime приглашений недоступен");
+      }
+    });
+}
 
 // ПАПКИ
 function renderFolders() {
@@ -1111,6 +1659,18 @@ function renderProfile() {
   av.style.backgroundSize = "cover";
   av.style.backgroundPosition = "center";
   av.textContent = user?.avatar ? "" : initials(user?.nick);
+
+  let dateElement = $("profileCreatedAt");
+
+  if (!dateElement) {
+    dateElement = document.createElement("p");
+    dateElement.id = "profileCreatedAt";
+    dateElement.className = "muted";
+    $("profileMail").insertAdjacentElement("afterend", dateElement);
+  }
+
+  dateElement.textContent =
+    "Дата регистрации: " + fmtDate(user?.createdAt);
 }
 
 $("profileNick").onchange = async e => {
