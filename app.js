@@ -1,5 +1,5 @@
 // ==========================================================================
-// WexHaD Messenger — Google Gemini 1.5 Flash AI, Single Gifts, Avatar Crowns
+// WexHaD Messenger — Fixed Full-Height UI, Live Search & Gemini 1.5 Flash AI
 // ==========================================================================
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
@@ -9,10 +9,8 @@ const SUPABASE_ANON_KEY = 'sb_publishable_ljCZOGdPJZqZcgBuVgE8FQ_2e3NzxZG';
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-// Фиксированный UUID виртуального бота WexBot
 const WEXBOT_UUID = '00000000-0000-0000-0000-000000000001';
 
-// Локальное состояние
 let currentUser = null;
 let currentProfile = null;
 let currentWallet = { balance: 0, gifts: [] };
@@ -20,6 +18,7 @@ let activeChatId = null;
 let chatsList = [];
 let activeMessagesSubscription = null;
 let cachedGeminiApiKey = null;
+let searchDebounceTimer = null;
 
 // ==================== ИНИЦИАЛИЗАЦИЯ ====================
 document.addEventListener('DOMContentLoaded', async () => {
@@ -29,7 +28,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   fetchSystemConfig();
 });
 
-// Проверка сессии пользователя
 async function checkSession() {
   try {
     const { data: { session } } = await supabase.auth.getSession();
@@ -48,7 +46,6 @@ async function checkSession() {
   }
 }
 
-// Загрузка глобального ключа Gemini
 async function fetchSystemConfig() {
   try {
     const { data } = await supabase
@@ -56,15 +53,10 @@ async function fetchSystemConfig() {
       .select('value')
       .eq('key', 'gemini_api_key')
       .maybeSingle();
-    if (data?.value) {
-      cachedGeminiApiKey = data.value;
-    }
-  } catch (e) {
-    console.warn('System config read info:', e);
-  }
+    if (data?.value) cachedGeminiApiKey = data.value;
+  } catch (e) {}
 }
 
-// Получение профиля
 async function fetchCurrentProfile() {
   if (!currentUser) return;
   const { data, error } = await supabase
@@ -79,7 +71,6 @@ async function fetchCurrentProfile() {
   }
 }
 
-// Получение кошелька
 async function fetchUserWallet() {
   if (!currentUser) return;
   const { data, error } = await supabase
@@ -117,20 +108,39 @@ function renderCurrentUserHeader() {
   }
 
   handleEl.textContent = '@' + currentProfile.username;
-  avatarEl.textContent = (currentProfile.display_name || currentProfile.username || '?')[0].toUpperCase();
+  renderAvatarElement(avatarEl, currentProfile);
 
-  // Корона на аватарке
   if (currentProfile.has_crown) {
     avatarWrapEl.classList.add('has-crown');
   } else {
     avatarWrapEl.classList.remove('has-crown');
   }
 
-  // Надетый подарок
   giftEl.textContent = currentProfile.equipped_gift || '';
 }
 
-// Обновление балансов в интерфейсе
+// Универсальный рендер аватарок
+function renderAvatarElement(el, profileOrTitle) {
+  if (!el) return;
+  if (typeof profileOrTitle === 'string') {
+    if (profileOrTitle.includes('WexBot') || profileOrTitle === '🤖') {
+      el.textContent = '🤖';
+      el.style.background = 'linear-gradient(135deg, #2563eb, #3b82f6)';
+      return;
+    }
+    el.textContent = (profileOrTitle[0] || '?').toUpperCase();
+    el.style.background = '';
+    return;
+  }
+
+  const p = profileOrTitle || {};
+  if (p.avatar_url) {
+    el.innerHTML = `<img src="${escapeHtml(p.avatar_url)}" alt="avatar" />`;
+  } else {
+    el.textContent = (p.display_name || p.username || '?')[0].toUpperCase();
+  }
+}
+
 function updateWalletDisplays() {
   const bal = currentWallet.balance.toFixed(3);
   const wDisp = document.getElementById('wallet-balance-display');
@@ -138,7 +148,7 @@ function updateWalletDisplays() {
   if (wDisp) wDisp.textContent = bal;
   if (pDisp) pDisp.textContent = bal;
 
-  // Обновление кнопок подарков в магазине (только 1 шт на аккаунт)
+  // Ограничение подарков: 1 раз на аккаунт
   document.querySelectorAll('.btn-buy-gift').forEach(btn => {
     const giftEmoji = btn.getAttribute('data-gift');
     const card = btn.closest('.shop-item-card');
@@ -155,7 +165,6 @@ function updateWalletDisplays() {
     }
   });
 
-  // Обновление кнопки короны
   const crownBtn = document.getElementById('btn-buy-crown');
   const crownLabel = document.getElementById('btn-buy-crown-label');
   if (crownBtn && crownLabel) {
@@ -177,7 +186,6 @@ function updateWalletDisplays() {
   renderProfileGiftsRack();
 }
 
-// Рендер витрины подарков в профиле
 function renderProfileGiftsRack() {
   const rack = document.getElementById('profile-gifts-rack');
   if (!rack) return;
@@ -198,15 +206,11 @@ function renderProfileGiftsRack() {
   });
 }
 
-// Надеть / Снять подарок
 async function toggleEquipGift(giftEmoji) {
   const isCurrentlyEquipped = (currentProfile?.equipped_gift === giftEmoji);
   const targetGift = isCurrentlyEquipped ? null : giftEmoji;
 
-  const { error } = await supabase.rpc('wellton_equip_gift_v1', {
-    p_emoji: targetGift
-  });
-
+  const { error } = await supabase.rpc('wellton_equip_gift_v1', { p_emoji: targetGift });
   if (error) {
     showToast('Ошибка экипировки: ' + error.message);
   } else {
@@ -217,14 +221,9 @@ async function toggleEquipGift(giftEmoji) {
   }
 }
 
-// Покупка Королевской короны
 async function buyAvatarCrown() {
-  if (currentProfile?.has_crown) {
-    showToast('У вас уже есть Корона!');
-    return;
-  }
-
-  const { data, error } = await supabase.rpc('wellton_buy_crown_v1');
+  if (currentProfile?.has_crown) return showToast('У вас уже есть Корона!');
+  const { error } = await supabase.rpc('wellton_buy_crown_v1');
   if (error) {
     showToast('Ошибка покупки короны: ' + error.message);
   } else {
@@ -236,29 +235,23 @@ async function buyAvatarCrown() {
   }
 }
 
-// ==================== WEXBOT & GOOGLE GEMINI 1.5 FLASH AI ====================
+// ==================== WEXBOT & GEMINI 1.5 FLASH ====================
 
 async function handleWexBotMessage(userText) {
   const trimmed = userText.trim();
 
-  // Команда установки ключа Gemini (только Owner)
   if (trimmed.startsWith('/aikey ')) {
     const key = trimmed.replace('/aikey ', '').trim();
-    if (!key) {
-      appendWexBotMessage('⚠️ Укажите ключ: `/aikey AIzaSy...`');
-      return;
-    }
+    if (!key) return appendWexBotMessage('⚠️ Укажите ключ: `/aikey AIzaSy...`');
     const { error } = await supabase.rpc('set_gemini_key_v1', { p_key: key });
-    if (error) {
-      appendWexBotMessage('❌ Ошибка установки ключа: ' + error.message);
-    } else {
+    if (error) appendWexBotMessage('❌ Ошибка установки ключа: ' + error.message);
+    else {
       cachedGeminiApiKey = key;
       appendWexBotMessage('✅ **Google Gemini 1.5 Flash активирован!** Теперь ИИ отвечает всем пользователям мессенджера!');
     }
     return;
   }
 
-  // Команда /grant
   if (trimmed.startsWith('/grant ')) {
     const parts = trimmed.split(' ');
     if (parts.length >= 3) {
@@ -277,7 +270,6 @@ async function handleWexBotMessage(userText) {
     }
   }
 
-  // Команда /broadcast
   if (trimmed.startsWith('/broadcast ')) {
     const text = trimmed.replace('/broadcast ', '').trim();
     const { error } = await supabase.rpc('admin_broadcast_v1', { p_text: text });
@@ -286,7 +278,6 @@ async function handleWexBotMessage(userText) {
     return;
   }
 
-  // Запрос к нейросети Google Gemini
   if (!cachedGeminiApiKey) {
     appendWexBotMessage(
       '🤖 **WexBot AI на базе Google Gemini 1.5 Flash (1M токенов бесплатно!)**\n\n' +
@@ -297,7 +288,6 @@ async function handleWexBotMessage(userText) {
     return;
   }
 
-  // Индикатор размышления
   const typingId = 'typing-' + Date.now();
   appendWexBotMessage('🤖 *WexBot думает над ответом...*', typingId);
 
@@ -309,14 +299,9 @@ async function handleWexBotMessage(userText) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           contents: [{ role: 'user', parts: [{ text: userText }] }],
-          generationConfig: {
-            temperature: 0.7,
-            maxOutputTokens: 900
-          },
+          generationConfig: { temperature: 0.7, maxOutputTokens: 900 },
           systemInstruction: {
-            parts: [{
-              text: 'Ты WexBot — умный, технологичный и полезный ИИ-помощник мессенджера WexHaD. Создатель проекта — @wexowner. Отвечай кратко, стильно, форматируй списки и выделяй главное.'
-            }]
+            parts: [{ text: 'Ты WexBot — официальный ИИ-ассистент мессенджера WexHaD. Создатель проекта — @wexowner. Отвечай кратко, стильно и по делу.' }]
           }
         })
       }
@@ -327,15 +312,14 @@ async function handleWexBotMessage(userText) {
     if (typingEl) typingEl.remove();
 
     if (data.candidates && data.candidates[0]?.content?.parts[0]?.text) {
-      const aiReply = data.candidates[0].content.parts[0].text;
-      appendWexBotMessage(aiReply);
+      appendWexBotMessage(data.candidates[0].content.parts[0].text);
     } else {
       appendWexBotMessage('⚠️ Не удалось сгенерировать ответ: ' + (data.error?.message || 'ошибка Gemini API'));
     }
   } catch (err) {
     const typingEl = document.getElementById(typingId);
     if (typingEl) typingEl.remove();
-    appendWexBotMessage('❌ Ошибка сети при обращении к ИИ: ' + err.message);
+    appendWexBotMessage('❌ Ошибка сети: ' + err.message);
   }
 }
 
@@ -346,7 +330,7 @@ function appendWexBotMessage(text, elementId = null) {
   if (elementId) row.id = elementId;
 
   row.innerHTML = `
-    <div class="avatar-wrap"><div class="avatar" style="background:#3b82f6;">🤖</div></div>
+    <div class="avatar-wrap"><div class="avatar" style="background:#2563eb;">🤖</div></div>
     <div class="msg-bubble">
       <div class="msg-author" style="color:#60a5fa;">WexBot AI ⚡</div>
       <div class="msg-content">${formatMarkdown(text)}</div>
@@ -365,13 +349,13 @@ function formatMarkdown(txt) {
     .replace(/\n/g, '<br/>');
 }
 
-// ==================== ЧАТЫ И СООБЩЕНИЯ ====================
+// ==================== ЧАТЫ, ПОИСК И СООБЩЕНИЯ ====================
 
 async function loadChats() {
   const listEl = document.getElementById('chats-list');
   listEl.innerHTML = '';
 
-  // Вставляем системного бота WexBot
+  // WexBot AI
   const botItem = document.createElement('div');
   botItem.className = 'chat-item' + (activeChatId === WEXBOT_UUID ? ' active' : '');
   botItem.onclick = () => openChat(WEXBOT_UUID, 'WexBot 🤖', 'ИИ-Ассистент');
@@ -386,37 +370,123 @@ async function loadChats() {
   `;
   listEl.appendChild(botItem);
 
-  // Подгружаем остальные чаты из базы
   try {
-    const { data, error } = await supabase
+    // Получаем чаты пользователя и второго участника для личных чатов
+    const { data: memberRows, error } = await supabase
       .from('chat_members')
-      .select('chat:chats(*)')
+      .select('chat_id, chat:chats(*)')
       .eq('user_id', currentUser.id);
 
-    if (!error && data) {
-      chatsList = data.map(d => d.chat).filter(Boolean);
-      chatsList.forEach(chat => {
+    if (!error && memberRows) {
+      for (const row of memberRows) {
+        const chat = row.chat;
+        if (!chat) continue;
+
+        let title = chat.title;
+        let subtitle = 'Личный чат';
+        let targetProfile = null;
+
+        // Если это личный чат (не группа), получаем собеседника
+        if (!chat.is_group) {
+          const { data: otherMember } = await supabase
+            .from('chat_members')
+            .select('user:profiles(*)')
+            .eq('chat_id', chat.id)
+            .neq('user_id', currentUser.id)
+            .maybeSingle();
+
+          if (otherMember?.user) {
+            targetProfile = otherMember.user;
+            title = targetProfile.display_name || targetProfile.username;
+            subtitle = '@' + targetProfile.username;
+          }
+        }
+
+        const chatName = title || 'Диалог';
         const item = document.createElement('div');
         item.className = 'chat-item' + (activeChatId === chat.id ? ' active' : '');
-        item.onclick = () => openChat(chat.id, chat.title || 'Чат', 'участников');
+        item.onclick = () => openChat(chat.id, chatName, subtitle, targetProfile);
+
+        const hasCrownClass = targetProfile?.has_crown ? 'has-crown' : '';
         item.innerHTML = `
-          <div class="avatar-wrap"><div class="avatar">${(chat.title || 'C')[0].toUpperCase()}</div></div>
+          <div class="avatar-wrap ${hasCrownClass}">
+            <div class="avatar">${(chatName[0] || 'C').toUpperCase()}</div>
+          </div>
           <div class="chat-main-meta">
             <div class="chat-title-top">
-              <span class="chat-name">${escapeHtml(chat.title || 'Личный чат')}</span>
+              <span class="chat-name">${escapeHtml(chatName)}</span>
             </div>
-            <div class="chat-last-msg">Нажмите, чтобы открыть</div>
+            <div class="chat-last-msg">${escapeHtml(subtitle)}</div>
           </div>
         `;
         listEl.appendChild(item);
-      });
+      }
     }
   } catch (err) {
     console.error('Error loading chats:', err);
   }
 }
 
-async function openChat(chatId, title, subtitle) {
+// Живой поиск пользователей по @username
+async function handleGlobalSearch(query) {
+  const listEl = document.getElementById('chats-list');
+  const clean = query.trim().replace('@', '');
+
+  if (!clean) {
+    await loadChats();
+    return;
+  }
+
+  listEl.innerHTML = '<div style="padding:16px;color:var(--text-muted);font-size:0.85rem;">Поиск...</div>';
+
+  const { data: users, error } = await supabase
+    .from('profiles')
+    .select('*')
+    .or(`username.ilike.%${clean}%,display_name.ilike.%${clean}%`)
+    .neq('id', currentUser.id)
+    .limit(10);
+
+  listEl.innerHTML = '';
+
+  if (error || !users || users.length === 0) {
+    listEl.innerHTML = '<div style="padding:16px;color:var(--text-muted);font-size:0.85rem;">Пользователи не найдены</div>';
+    return;
+  }
+
+  users.forEach(u => {
+    const item = document.createElement('div');
+    item.className = 'chat-item';
+    item.onclick = async () => {
+      // Создаем или открываем диалог с пользователем
+      const { data: chatId, error: errChat } = await supabase.rpc('get_or_create_direct_chat_v1', {
+        p_target_user_id: u.id
+      });
+      if (errChat) {
+        showToast('Ошибка чата: ' + errChat.message);
+      } else {
+        document.getElementById('global-search-input').value = '';
+        await loadChats();
+        openChat(chatId, u.display_name || u.username, '@' + u.username, u);
+      }
+    };
+
+    const crownClass = u.has_crown ? 'has-crown' : '';
+    item.innerHTML = `
+      <div class="avatar-wrap ${crownClass}">
+        <div class="avatar">${(u.display_name || u.username || '?')[0].toUpperCase()}</div>
+      </div>
+      <div class="chat-main-meta">
+        <div class="chat-title-top">
+          <span class="chat-name">${escapeHtml(u.display_name || u.username)}</span>
+        </div>
+        <div class="chat-last-msg">@${escapeHtml(u.username)} • Нажмите, чтобы написать</div>
+      </div>
+    `;
+    listEl.appendChild(item);
+  });
+}
+
+async function openChat(chatId, title, subtitle, targetProfile = null) {
   activeChatId = chatId;
   document.body.classList.add('in-chat');
 
@@ -425,7 +495,20 @@ async function openChat(chatId, title, subtitle) {
 
   document.getElementById('active-chat-title').textContent = title;
   document.getElementById('active-chat-subtitle').textContent = subtitle;
-  document.getElementById('active-chat-avatar').textContent = title[0].toUpperCase();
+  
+  const headerAvatarEl = document.getElementById('active-chat-avatar');
+  const headerAvatarWrap = document.getElementById('active-chat-avatar-wrap');
+
+  // Устанавливаем аватарку шапки
+  if (chatId === WEXBOT_UUID) {
+    headerAvatarEl.textContent = '🤖';
+    headerAvatarEl.style.background = '#2563eb';
+    headerAvatarWrap.classList.remove('has-crown');
+  } else {
+    renderAvatarElement(headerAvatarEl, targetProfile || title);
+    if (targetProfile?.has_crown) headerAvatarWrap.classList.add('has-crown');
+    else headerAvatarWrap.classList.remove('has-crown');
+  }
 
   const feed = document.getElementById('messages-feed');
   feed.innerHTML = '';
@@ -435,7 +518,6 @@ async function openChat(chatId, title, subtitle) {
     return;
   }
 
-  // Загрузка сообщений из Supabase
   const { data, error } = await supabase
     .from('messages')
     .select('*, sender:profiles(*)')
@@ -451,9 +533,7 @@ async function openChat(chatId, title, subtitle) {
 }
 
 function subscribeToMessages(chatId) {
-  if (activeMessagesSubscription) {
-    supabase.removeChannel(activeMessagesSubscription);
-  }
+  if (activeMessagesSubscription) supabase.removeChannel(activeMessagesSubscription);
 
   activeMessagesSubscription = supabase
     .channel(`chat:${chatId}`)
@@ -490,16 +570,15 @@ function renderMessageRow(msg) {
 
   let contentHtml = escapeHtml(msg.text || '');
 
-  // Если это WellTon чек
   if (msg.message_type === 'cheque') {
     const chequeData = msg.metadata || {};
     const amount = chequeData.amount || '0';
     const isClaimed = chequeData.is_claimed;
     contentHtml = `
-      <div class="msg-cheque-card">
+      <div class="msg-cheque-card" style="background:rgba(245,158,11,0.15);border:1px solid rgba(245,158,11,0.4);border-radius:14px;padding:12px;gap:8px;display:flex;flex-direction:column;">
         <div>🧾 <strong>WellTon Чек</strong></div>
         <div>Сумма: <strong style="color:#fbbf24;">${amount} WT</strong></div>
-        <button class="btn-claim-cheque" ${isClaimed ? 'disabled' : ''} onclick="claimCheque('${msg.id}')">
+        <button class="btn-claim-cheque" ${isClaimed ? 'disabled' : ''} onclick="claimCheque('${msg.id}')" style="background:#f59e0b;border:none;padding:8px;border-radius:10px;font-weight:700;cursor:pointer;">
           ${isClaimed ? '✅ Чек уже активирован' : '⚡ Активировать чек'}
         </button>
       </div>
@@ -520,7 +599,6 @@ function renderMessageRow(msg) {
   feed.appendChild(row);
 }
 
-// Отправка сообщения
 async function handleSendMessage() {
   const input = document.getElementById('message-text-input');
   const text = input.value.trim();
@@ -529,7 +607,6 @@ async function handleSendMessage() {
   input.value = '';
 
   if (activeChatId === WEXBOT_UUID) {
-    // Отображаем сообщение пользователя
     const feed = document.getElementById('messages-feed');
     const userRow = document.createElement('div');
     userRow.className = 'msg-row out';
@@ -542,12 +619,10 @@ async function handleSendMessage() {
     feed.appendChild(userRow);
     feed.scrollTop = feed.scrollHeight;
 
-    // Передаем боту
     await handleWexBotMessage(text);
     return;
   }
 
-  // Обычный чат
   await supabase.from('messages').insert({
     chat_id: activeChatId,
     sender_id: currentUser.id,
@@ -555,13 +630,10 @@ async function handleSendMessage() {
   });
 }
 
-// ==================== ПОКУПКА ПОДАРКА (СТРОГО 1 РАЗ) ====================
+// ==================== МАГАЗИН И СОБЫТИЯ UI ====================
 
 async function buyGift(giftEmoji, cost) {
-  if (currentWallet.gifts.includes(giftEmoji)) {
-    showToast('Вы уже приобрели этот подарок! (Лимит: 1 шт.)');
-    return;
-  }
+  if (currentWallet.gifts.includes(giftEmoji)) return showToast('Лимит: 1 подарок каждого типа на аккаунт!');
 
   const { error } = await supabase.rpc('wellton_buy_gift_v1', {
     p_gift: giftEmoji,
@@ -571,19 +643,15 @@ async function buyGift(giftEmoji, cost) {
   if (error) {
     showToast('Ошибка покупки: ' + error.message);
   } else {
-    showToast(`🎉 Подарок ${giftEmoji} успешно куплен! Теперь вы можете надеть его в профиле.`);
+    showToast(`🎉 Подарок ${giftEmoji} куплен! Наденьте его в профиле.`);
     await fetchUserWallet();
   }
 }
 
-// Покупка градиента ника
 async function buyGradient(gradientName) {
-  const { error } = await supabase.rpc('buy_nick_gradient_v1', {
-    p_gradient: gradientName
-  });
-
+  const { error } = await supabase.rpc('buy_nick_gradient_v1', { p_gradient: gradientName });
   if (error) {
-    showToast('Ошибка покупки: ' + error.message);
+    showToast('Ошибка: ' + error.message);
   } else {
     currentProfile.nick_gradient = gradientName;
     renderCurrentUserHeader();
@@ -592,18 +660,14 @@ async function buyGradient(gradientName) {
   }
 }
 
-// Активация чека
 window.claimCheque = async function(msgId) {
   const { data, error } = await supabase.rpc('claim_wexton_cheque_v1', { p_msg_id: msgId });
-  if (error) {
-    showToast('Ошибка чека: ' + error.message);
-  } else {
-    showToast(`⚡ Вы успешно активировали чек на ${data.claimed_amount} WT!`);
+  if (error) showToast('Ошибка: ' + error.message);
+  else {
+    showToast(`⚡ Вы активировали чек на ${data.claimed_amount} WT!`);
     await fetchUserWallet();
   }
 };
-
-// ==================== МАЙНИНГ & СОБЫТИЯ UI ====================
 
 function initMiningLoop() {
   setInterval(async () => {
@@ -619,7 +683,6 @@ function initMiningLoop() {
 }
 
 function initUIEvents() {
-  // Кнопка отправки сообщения
   document.getElementById('btn-send-message').onclick = handleSendMessage;
   document.getElementById('message-text-input').onkeydown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -628,37 +691,32 @@ function initUIEvents() {
     }
   };
 
-  // Кнопка возврата из чата на мобилках
   document.getElementById('btn-back-to-chats').onclick = () => {
     document.body.classList.remove('in-chat');
   };
 
-  // Модалка Профиля
+  // Поиск пользователей
+  const searchInput = document.getElementById('global-search-input');
+  searchInput.oninput = (e) => {
+    clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = setTimeout(() => handleGlobalSearch(e.target.value), 300);
+  };
+
   document.getElementById('btn-open-profile').onclick = openProfileModal;
   document.getElementById('mob-nav-profile').onclick = openProfileModal;
-
-  // Модалка Кошелька
   document.getElementById('btn-open-wallet').onclick = () => openModal('modal-wallet');
   document.getElementById('mob-nav-wallet').onclick = () => openModal('modal-wallet');
 
-  // Закрытие модалок по кнопкам [data-close]
   document.querySelectorAll('[data-close]').forEach(btn => {
     btn.onclick = () => closeModal(btn.getAttribute('data-close'));
   });
 
-  // Покупка Короны
   document.getElementById('btn-buy-crown').onclick = buyAvatarCrown;
 
-  // Кнопки покупки подарков в магазине
   document.querySelectorAll('.btn-buy-gift').forEach(btn => {
-    btn.onclick = () => {
-      const gift = btn.getAttribute('data-gift');
-      const cost = btn.getAttribute('data-cost');
-      buyGift(gift, cost);
-    };
+    btn.onclick = () => buyGift(btn.getAttribute('data-gift'), btn.getAttribute('data-cost'));
   });
 
-  // Выбор градиента ника в профиле
   document.querySelectorAll('.btn-grad-choice').forEach(btn => {
     btn.onclick = () => {
       const grad = btn.getAttribute('data-gradient');
@@ -666,7 +724,6 @@ function initUIEvents() {
     };
   });
 
-  // Модалка Чека
   document.getElementById('btn-send-cheque-modal').onclick = () => openModal('modal-cheque');
   document.getElementById('btn-confirm-send-cheque').onclick = async () => {
     const val = parseFloat(document.getElementById('input-cheque-amount').value);
@@ -687,18 +744,16 @@ function initUIEvents() {
     }
   };
 
-  // Сбор тайм-майнинга
   document.getElementById('btn-claim-mining').onclick = async () => {
     const { data, error } = await supabase.rpc('wellton_claim_time_v1');
     if (!error && data?.claimed > 0) {
       showToast(`⛏️ Добыто +${data.claimed} WT!`);
       await fetchUserWallet();
     } else {
-      showToast('Майнинг активен! Токены капают каждую минуту нахождения на сайте.');
+      showToast('Майнинг активен! Токены начисляются каждую минуту.');
     }
   };
 
-  // Авторизация
   initAuthEvents();
 }
 
@@ -706,7 +761,7 @@ function openProfileModal() {
   if (!currentProfile) return;
   document.getElementById('profile-modal-nick').textContent = currentProfile.display_name || currentProfile.username;
   document.getElementById('profile-modal-handle').textContent = '@' + currentProfile.username;
-  document.getElementById('profile-modal-avatar').textContent = (currentProfile.display_name || '?')[0].toUpperCase();
+  renderAvatarElement(document.getElementById('profile-modal-avatar'), currentProfile);
   
   const wrap = document.getElementById('profile-modal-avatar-wrap');
   if (currentProfile.has_crown) wrap.classList.add('has-crown');
@@ -755,7 +810,6 @@ function initAuthEvents() {
 
     try {
       if (isLoginMode) {
-        // Резолв @username в email
         let emailToUse = login;
         if (!login.includes('@')) {
           const { data, error } = await supabase.rpc('get_user_email_by_login', { p_login: login });
@@ -779,9 +833,7 @@ function initAuthEvents() {
         const { data: regData, error: regError } = await supabase.auth.signUp({
           email: fakeEmail,
           password: pass,
-          options: {
-            data: { username, display_name: nick }
-          }
+          options: { data: { username, display_name: nick } }
         });
 
         if (regError) throw regError;
@@ -806,7 +858,6 @@ function initAuthEvents() {
   };
 }
 
-// Утилиты
 function openModal(id) {
   const el = document.getElementById(id);
   if (el) el.classList.remove('hidden');
