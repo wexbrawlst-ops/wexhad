@@ -79,6 +79,13 @@
       <h2>Настройки</h2>
     </header>
     <div class="settings">
+      <!-- СМЕНА ПАРОЛЯ -->
+      <div class="glass block">
+        <h3>Безопасность (Смена пароля)</h3>
+        <input type="password" id="newPassInput" placeholder="Новый пароль (мин. 6 символов)" style="margin-bottom:8px">
+        <button class="btn-secondary" id="changePassBtn" type="button" style="width:100%">Обновить пароль</button>
+      </div>
+
       <div class="glass block">
         <h3>Тема</h3>
         <div class="themes" id="themesBox"></div>
@@ -121,26 +128,26 @@
     <div class="avatar sm" id="chatAvatar"></div>
     <div class="chat-title">
       <div id="chatName"></div>
-      <small class="muted" id="chatSub">онлайн</small>
+      <small class="muted" id="chatSub">не в сети</small>
     </div>
+    <button class="icon-btn" id="chatMenuBtn" type="button">⋮</button>
   </header>
+
+  <!-- ЗАКРЕПЛЕННОЕ СООБЩЕНИЕ -->
+  <div class="glass pinned-bar hidden" id="pinnedBar">
+    <div class="pinned-content">
+      <div class="pinned-title">📌 Закреплённое сообщение</div>
+      <div class="pinned-text" id="pinnedText"></div>
+    </div>
+    <button class="icon-btn" id="unpinBtn" style="min-width:28px;height:28px;font-size:12px">✕</button>
+  </div>
+
   <div class="messages" id="messages"></div>
 
-  <!-- МЕНЮ СООБЩЕНИЯ -->
-  <div class="msg-menu hidden" id="msgMenu">
-    <div class="glass reactions" id="reactionsBox">
-      <button data-r="❤️">❤️</button>
-      <button data-r="👍">👍</button>
-      <button data-r="😂">😂</button>
-      <button data-r="😮">😮</button>
-      <button data-r="😢">😢</button>
-      <button data-r="🔥">🔥</button>
-    </div>
-    <div class="glass actions-list" id="actionsList">
-      <button data-a="forward">↪ Переслать</button>
-      <button data-a="copy">📋 Копировать</button>
-      <button data-a="delete" id="msgDeleteBtn">🗑 Удалить</button>
-    </div>
+  <!-- ПАНЕЛЬ РЕДАКТИРОВАНИЯ СООБЩЕНИЯ -->
+  <div class="edit-bar hidden" id="editBar">
+    <div class="edit-info">✏️ Редактирование: <span id="editTextPreview"></span></div>
+    <button class="icon-btn" id="cancelEditBtn" style="min-width:28px;height:28px;font-size:12px">✕</button>
   </div>
 
   <!-- ОТПРАВКА СООБЩЕНИЙ -->
@@ -149,11 +156,40 @@
       📎
       <input type="file" id="photoInput" accept="image/*" hidden>
     </label>
+    <button type="button" class="icon-btn" id="wtTransferBtn" title="Перевести WellTon">💎</button>
     <input id="input" placeholder="Сообщение..." autocomplete="off">
     <button type="button" class="icon-btn" id="voiceBtn">🎤</button>
     <button type="submit" class="icon-btn send" id="sendBtn">➤</button>
   </form>
 </section>
+
+<!-- ДРОПДАУН МЕНЮ ЧАТА (ЧЕРНЫЙ СПИСОК) -->
+<div class="modal hidden" id="chatActionsModal">
+  <div class="glass modal-box">
+    <h3 id="chatActionsTitle">Опции диалога</h3>
+    <button class="btn-danger" id="blockUserBtn">🚫 Заблокировать собеседника</button>
+    <button class="btn-secondary" id="closeChatActions">Отмена</button>
+  </div>
+</div>
+
+<!-- МЕНЮ СООБЩЕНИЯ -->
+<div class="msg-menu hidden" id="msgMenu">
+  <div class="glass reactions" id="reactionsBox">
+    <button data-r="❤️">❤️</button>
+    <button data-r="👍">👍</button>
+    <button data-r="😂">😂</button>
+    <button data-r="😮">😮</button>
+    <button data-r="😢">😢</button>
+    <button data-r="🔥">🔥</button>
+  </div>
+  <div class="glass actions-list" id="actionsList">
+    <button data-a="pin">📌 Закрепить</button>
+    <button data-a="edit" id="msgEditBtn">✏️ Редактировать</button>
+    <button data-a="forward">↪ Переслать</button>
+    <button data-a="copy">📋 Копировать</button>
+    <button data-a="delete" id="msgDeleteBtn">🗑 Удалить</button>
+  </div>
+</div>
 
 <!-- ПОИСК ПОЛЬЗОВАТЕЛЕЙ -->
 <div class="modal hidden" id="searchModal">
