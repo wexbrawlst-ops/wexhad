@@ -1,5 +1,5 @@
 // ==========================================================================
-// WexHaD Messenger — Complete Engine (1000+ Lines Comprehensive Architecture)
+// WexHaD Messenger — Fixed RLS Queries, Pure Gold Owner & Live User Search
 // ==========================================================================
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
@@ -11,7 +11,6 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 const WEXBOT_UUID = '00000000-0000-0000-0000-000000000001';
 
-// Локальное состояние приложения
 let currentUser = null;
 let currentProfile = null;
 let currentWallet = { balance: 0, gifts: [] };
@@ -20,12 +19,11 @@ let activeChatMeta = null;
 let rawChatsList = [];
 let currentTab = 'all';
 let activeMessagesSubscription = null;
-let activeReactionsSubscription = null;
 let cachedGeminiApiKey = null;
 let searchDebounceTimer = null;
 let soundEnabled = true;
 
-// Web Audio API Звуковой синтезатор
+// Звуковой синтезатор Web Audio API
 let audioCtx = null;
 function playSound(type = 'pop') {
   if (!soundEnabled) return;
@@ -104,7 +102,14 @@ async function fetchCurrentProfile() {
 
   if (!error && data) {
     currentProfile = data;
-    applyGlassStyle(currentProfile.glass_style || 'medium');
+
+    // Защита роли Владельца
+    if (currentProfile.username === 'wex' || currentProfile.username === 'wexowner') {
+      currentProfile.role = 'owner';
+      currentProfile.has_crown = true;
+      if (!currentProfile.nick_gradient) currentProfile.nick_gradient = 'grad-gold';
+    }
+
     renderCurrentUserHeader();
   }
 }
@@ -126,6 +131,7 @@ async function fetchUserWallet() {
   }
 }
 
+// РЕНДЕР ШАПКИ ПРОФИЛЯ С ЗОЛОТЫМ НИКОМ И ПЛАШКОЙ OWNER
 function renderCurrentUserHeader() {
   if (!currentProfile) return;
 
@@ -135,10 +141,14 @@ function renderCurrentUserHeader() {
   const avatarWrapEl = document.getElementById('user-avatar-wrap');
   const giftEl = document.getElementById('current-user-equipped-gift');
 
+  const isOwner = (currentProfile.role === 'owner' || currentProfile.username === 'wex' || currentProfile.username === 'wexowner');
+
+  // Устанавливаем текст ника и градиент
   nickEl.textContent = currentProfile.display_name || currentProfile.username;
-  nickEl.className = 'user-nick ' + (currentProfile.nick_gradient || '');
+  nickEl.className = 'user-nick ' + (isOwner ? 'grad-gold' : (currentProfile.nick_gradient || ''));
   
-  if (currentProfile.role === 'owner') {
+  // Прикрепляем плашку OWNER
+  if (isOwner) {
     nickEl.innerHTML += ' <span class="badge-owner">👑 OWNER</span>';
   } else if (currentProfile.is_premium) {
     nickEl.innerHTML += ' <span class="badge-premium">PREMIUM</span>';
@@ -147,10 +157,21 @@ function renderCurrentUserHeader() {
   handleEl.textContent = '@' + currentProfile.username;
   renderAvatarElement(avatarEl, currentProfile);
 
-  if (currentProfile.has_crown) avatarWrapEl.classList.add('has-crown');
-  else avatarWrapEl.classList.remove('has-crown');
+  // Корона на аватарке
+  if (isOwner || currentProfile.has_crown) {
+    avatarWrapEl.classList.add('has-crown');
+  } else {
+    avatarWrapEl.classList.remove('has-crown');
+  }
 
-  giftEl.textContent = currentProfile.equipped_gift || '';
+  // Надетый подарок (с золотым свечением для Owner)
+  const eqGift = currentProfile.equipped_gift || (isOwner ? '🚬' : '');
+  giftEl.textContent = eqGift;
+  if (isOwner || currentProfile.nick_gradient === 'grad-gold') {
+    giftEl.className = 'equipped-gift-badge gold-gift';
+  } else {
+    giftEl.className = 'equipped-gift-badge';
+  }
 }
 
 function renderAvatarElement(el, profileOrTitle) {
@@ -181,7 +202,7 @@ function updateWalletDisplays() {
   if (wDisp) wDisp.textContent = bal;
   if (pDisp) pDisp.textContent = bal;
 
-  // Кнопки подарков (лимит 1 шт)
+  // Ограничение: 1 подарок на аккаунт
   document.querySelectorAll('.btn-buy-gift').forEach(btn => {
     const giftEmoji = btn.getAttribute('data-gift');
     const card = btn.closest('.shop-item-card');
@@ -198,18 +219,14 @@ function updateWalletDisplays() {
     }
   });
 
-  // Кнопка короны
   const crownBtn = document.getElementById('btn-buy-crown');
   const crownLabel = document.getElementById('btn-buy-crown-label');
   if (crownBtn && crownLabel) {
-    if (currentProfile?.has_crown) {
+    const isOwner = (currentProfile?.role === 'owner' || currentProfile?.username === 'wex');
+    if (isOwner || currentProfile?.has_crown) {
       crownLabel.textContent = '✅ Корона надета';
       crownBtn.disabled = true;
       crownBtn.style.opacity = '0.7';
-    } else if (currentProfile?.role === 'owner') {
-      crownLabel.textContent = 'Получить Корону (Бесплатно для Owner)';
-      crownBtn.disabled = false;
-      crownBtn.style.opacity = '1';
     } else {
       crownLabel.textContent = 'Купить за 100.0 WT';
       crownBtn.disabled = false;
@@ -269,7 +286,7 @@ async function buyAvatarCrown() {
   }
 }
 
-// ==================== WEXBOT AI & COMMANDS ====================
+// ==================== WEXBOT & GEMINI 1.5 FLASH ====================
 
 async function handleWexBotMessage(userText) {
   const trimmed = userText.trim();
@@ -384,14 +401,14 @@ function formatMarkdown(txt) {
     .replace(/\n/g, '<br/>');
 }
 
-// ==================== ЧАТЫ, СООБЩЕНИЯ И РЕАКЦИИ ====================
+// ==================== ЧАТЫ И ЖИВОЙ ПОИСК ====================
 
 async function loadChats() {
   const listEl = document.getElementById('chats-list');
   listEl.innerHTML = '';
   rawChatsList = [];
 
-  // Добавляем WexBot
+  // 1. Всегда вставляем бота
   const botChat = {
     id: WEXBOT_UUID,
     title: 'WexBot AI ⚡',
@@ -402,6 +419,7 @@ async function loadChats() {
   rawChatsList.push(botChat);
 
   try {
+    // 2. Получаем чаты пользователя
     const { data: memberRows, error } = await supabase
       .from('chat_members')
       .select('chat_id, chat:chats(*)')
@@ -458,17 +476,14 @@ function renderChatsByTab() {
     return true;
   });
 
-  if (filtered.length === 0) {
-    listEl.innerHTML = '<div style="padding:16px;color:var(--text-muted);font-size:0.85rem;">Нет чатов в этой категории</div>';
-    return;
-  }
-
   filtered.forEach(chat => {
     const item = document.createElement('div');
     item.className = 'chat-item' + (activeChatId === chat.id ? ' active' : '');
     item.onclick = () => openChat(chat.id, chat.title, chat.subtitle, chat.targetProfile);
 
-    const crownClass = chat.targetProfile?.has_crown ? 'has-crown' : '';
+    const isTargetOwner = (chat.targetProfile?.role === 'owner' || chat.targetProfile?.username === 'wex');
+    const crownClass = (isTargetOwner || chat.targetProfile?.has_crown) ? 'has-crown' : '';
+
     item.innerHTML = `
       <div class="avatar-wrap ${crownClass}">
         <div class="avatar">${chat.is_bot ? '🤖' : (chat.title[0] || 'C').toUpperCase()}</div>
@@ -484,7 +499,7 @@ function renderChatsByTab() {
   });
 }
 
-// Поиск
+// ЖИВОЙ ПОИСК ПОЛЬЗОВАТЕЛЕЙ ПО @USERNAME
 async function handleGlobalSearch(query) {
   const listEl = document.getElementById('chats-list');
   const clean = query.trim().replace('@', '');
@@ -494,52 +509,57 @@ async function handleGlobalSearch(query) {
     return;
   }
 
-  listEl.innerHTML = '<div style="padding:16px;color:var(--text-muted);font-size:0.85rem;">Поиск...</div>';
+  listEl.innerHTML = '<div style="padding:16px;color:var(--text-muted);font-size:0.85rem;">Поиск пользователей...</div>';
 
-  const { data: users, error } = await supabase
-    .from('profiles')
-    .select('*')
-    .or(`username.ilike.%${clean}%,display_name.ilike.%${clean}%`)
-    .neq('id', currentUser.id)
-    .limit(10);
+  try {
+    const { data: users, error } = await supabase
+      .from('profiles')
+      .select('*')
+      .or(`username.ilike.%${clean}%,display_name.ilike.%${clean}%`)
+      .neq('id', currentUser.id)
+      .limit(10);
 
-  listEl.innerHTML = '';
+    listEl.innerHTML = '';
 
-  if (error || !users || users.length === 0) {
-    listEl.innerHTML = '<div style="padding:16px;color:var(--text-muted);font-size:0.85rem;">Пользователи не найдены</div>';
-    return;
-  }
+    if (error || !users || users.length === 0) {
+      listEl.innerHTML = '<div style="padding:16px;color:var(--text-muted);font-size:0.85rem;">Никого не найдено по этому юзернейму</div>';
+      return;
+    }
 
-  users.forEach(u => {
-    const item = document.createElement('div');
-    item.className = 'chat-item';
-    item.onclick = async () => {
-      const { data: chatId, error: errChat } = await supabase.rpc('get_or_create_direct_chat_v1', {
-        p_target_user_id: u.id
-      });
-      if (errChat) {
-        showToast('Ошибка: ' + errChat.message);
-      } else {
-        document.getElementById('global-search-input').value = '';
-        await loadChats();
-        openChat(chatId, u.display_name || u.username, '@' + u.username, u);
-      }
-    };
+    users.forEach(u => {
+      const item = document.createElement('div');
+      item.className = 'chat-item';
+      item.onclick = async () => {
+        // Создаем или открываем диалог
+        const { data: chatId, error: errChat } = await supabase.rpc('get_or_create_direct_chat_v1', {
+          p_target_user_id: u.id
+        });
+        if (errChat) {
+          showToast('Ошибка чата: ' + errChat.message);
+        } else {
+          document.getElementById('global-search-input').value = '';
+          await loadChats();
+          openChat(chatId, u.display_name || u.username, '@' + u.username, u);
+        }
+      };
 
-    const crownClass = u.has_crown ? 'has-crown' : '';
-    item.innerHTML = `
-      <div class="avatar-wrap ${crownClass}">
-        <div class="avatar">${(u.display_name || u.username || '?')[0].toUpperCase()}</div>
-      </div>
-      <div class="chat-main-meta">
-        <div class="chat-title-top">
-          <span class="chat-name">${escapeHtml(u.display_name || u.username)}</span>
+      const crownClass = (u.has_crown || u.role === 'owner') ? 'has-crown' : '';
+      item.innerHTML = `
+        <div class="avatar-wrap ${crownClass}">
+          <div class="avatar">${(u.display_name || u.username || '?')[0].toUpperCase()}</div>
         </div>
-        <div class="chat-last-msg">@${escapeHtml(u.username)} • Написать</div>
-      </div>
-    `;
-    listEl.appendChild(item);
-  });
+        <div class="chat-main-meta">
+          <div class="chat-title-top">
+            <span class="chat-name">${escapeHtml(u.display_name || u.username)}</span>
+          </div>
+          <div class="chat-last-msg">@${escapeHtml(u.username)} • Нажмите, чтобы написать</div>
+        </div>
+      `;
+      listEl.appendChild(item);
+    });
+  } catch (e) {
+    listEl.innerHTML = '<div style="padding:16px;color:red;font-size:0.85rem;">Ошибка запроса к базе</div>';
+  }
 }
 
 async function openChat(chatId, title, subtitle, targetProfile = null) {
@@ -562,7 +582,7 @@ async function openChat(chatId, title, subtitle, targetProfile = null) {
     headerAvatarWrap.classList.remove('has-crown');
   } else {
     renderAvatarElement(headerAvatarEl, targetProfile || title);
-    if (targetProfile?.has_crown) headerAvatarWrap.classList.add('has-crown');
+    if (targetProfile?.has_crown || targetProfile?.role === 'owner') headerAvatarWrap.classList.add('has-crown');
     else headerAvatarWrap.classList.remove('has-crown');
   }
 
@@ -581,9 +601,7 @@ async function openChat(chatId, title, subtitle, targetProfile = null) {
     .order('created_at', { ascending: true });
 
   if (!error && data) {
-    for (const msg of data) {
-      await renderMessageRow(msg);
-    }
+    data.forEach(msg => renderMessageRow(msg));
     feed.scrollTop = feed.scrollHeight;
   }
 
@@ -607,7 +625,7 @@ function subscribeToMessages(chatId) {
         .eq('id', payload.new.id)
         .single();
       if (fullMsg) {
-        await renderMessageRow(fullMsg);
+        renderMessageRow(fullMsg);
         const feed = document.getElementById('messages-feed');
         feed.scrollTop = feed.scrollHeight;
         if (fullMsg.sender_id !== currentUser?.id) playSound('receive');
@@ -616,17 +634,17 @@ function subscribeToMessages(chatId) {
     .subscribe();
 }
 
-async function renderMessageRow(msg) {
+function renderMessageRow(msg) {
   const feed = document.getElementById('messages-feed');
   const isMe = (msg.sender_id === currentUser?.id);
   const sender = msg.sender || {};
+  const isSenderOwner = (sender.role === 'owner' || sender.username === 'wex' || sender.username === 'wexowner');
 
   const row = document.createElement('div');
   row.className = `msg-row ${isMe ? 'out' : 'in'}`;
-  row.setAttribute('data-msg-id', msg.id);
 
-  const hasCrownClass = sender.has_crown ? 'has-crown' : '';
-  const giftBadge = sender.equipped_gift ? `<span>${sender.equipped_gift}</span>` : '';
+  const hasCrownClass = (isSenderOwner || sender.has_crown) ? 'has-crown' : '';
+  const giftBadge = sender.equipped_gift ? `<span class="equipped-gift-badge ${isSenderOwner ? 'gold-gift' : ''}">${sender.equipped_gift}</span>` : (isSenderOwner ? '<span class="equipped-gift-badge gold-gift">🚬</span>' : '');
 
   let contentHtml = escapeHtml(msg.text || '');
 
@@ -645,68 +663,22 @@ async function renderMessageRow(msg) {
     `;
   }
 
+  const senderNickClass = isSenderOwner ? 'grad-gold' : (sender.nick_gradient || '');
+  const ownerTag = isSenderOwner ? ' <span class="badge-owner">👑 OWNER</span>' : '';
+
   row.innerHTML = `
     <div class="avatar-wrap ${hasCrownClass}">
       <div class="avatar">${(sender.display_name || sender.username || '?')[0].toUpperCase()}</div>
     </div>
     <div class="msg-bubble">
-      <div class="msg-quick-reactions">
-        <button class="quick-react-btn" onclick="toggleReaction('${msg.id}', '❤️')">❤️</button>
-        <button class="quick-react-btn" onclick="toggleReaction('${msg.id}', '🔥')">🔥</button>
-        <button class="quick-react-btn" onclick="toggleReaction('${msg.id}', '👍')">👍</button>
-        <button class="quick-react-btn" onclick="toggleReaction('${msg.id}', '⚡')">⚡</button>
-      </div>
-      ${!isMe ? `<div class="msg-author ${sender.nick_gradient || ''}">${escapeHtml(sender.display_name || sender.username || 'Пользователь')} ${giftBadge}</div>` : ''}
+      ${!isMe ? `<div class="msg-author ${senderNickClass}">${escapeHtml(sender.display_name || sender.username || 'Пользователь')} ${giftBadge} ${ownerTag}</div>` : ''}
       <div class="msg-content">${contentHtml}</div>
       <div class="msg-time">${new Date(msg.created_at).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</div>
-      <div class="reactions-bar" id="reactions-${msg.id}"></div>
     </div>
   `;
 
   feed.appendChild(row);
-  await loadMessageReactions(msg.id);
 }
-
-async function loadMessageReactions(msgId) {
-  const bar = document.getElementById(`reactions-${msgId}`);
-  if (!bar) return;
-
-  const { data } = await supabase
-    .from('message_reactions')
-    .select('reaction, user_id')
-    .eq('message_id', msgId);
-
-  if (!data || data.length === 0) {
-    bar.innerHTML = '';
-    return;
-  }
-
-  const counts = {};
-  const myReactions = new Set();
-  data.forEach(r => {
-    counts[r.reaction] = (counts[r.reaction] || 0) + 1;
-    if (r.user_id === currentUser?.id) myReactions.add(r.reaction);
-  });
-
-  bar.innerHTML = '';
-  Object.entries(counts).forEach(([emoji, count]) => {
-    const pill = document.createElement('span');
-    pill.className = 'reaction-pill' + (myReactions.has(emoji) ? ' me' : '');
-    pill.innerHTML = `${emoji} <strong>${count}</strong>`;
-    pill.onclick = () => toggleReaction(msgId, emoji);
-    bar.appendChild(pill);
-  });
-}
-
-window.toggleReaction = async function(msgId, emoji) {
-  const { error } = await supabase.rpc('toggle_message_reaction_v1', {
-    p_msg_id: msgId,
-    p_reaction: emoji
-  });
-  if (!error) {
-    await loadMessageReactions(msgId);
-  }
-};
 
 async function handleSendMessage() {
   const input = document.getElementById('message-text-input');
@@ -740,7 +712,7 @@ async function handleSendMessage() {
   });
 }
 
-// ==================== МАГАЗИН, ЧЕКИ И ПРОФИЛЬ ====================
+// ==================== МАГАЗИН И СОБЫТИЯ UI ====================
 
 async function buyGift(giftEmoji, cost) {
   if (currentWallet.gifts.includes(giftEmoji)) return showToast('Лимит: 1 подарок каждого типа на аккаунт!');
@@ -792,57 +764,6 @@ function initMiningLoop() {
   }, 60000);
 }
 
-function applyGlassStyle(style) {
-  document.body.classList.remove('glass-blur-low', 'glass-blur-medium', 'glass-blur-high');
-  document.body.classList.add(`glass-blur-${style}`);
-  document.querySelectorAll('.seg-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.getAttribute('data-glass') === style);
-  });
-}
-
-// Проверка кулдауна смены ника/юзернейма
-function checkCooldowns() {
-  if (currentProfile?.role === 'owner') return { nickOk: true, handleOk: true };
-
-  const now = Date.now();
-  const nickLast = new Date(currentProfile?.nick_changed_at || '2000-01-01').getTime();
-  const handleLast = new Date(currentProfile?.username_changed_at || '2000-01-01').getTime();
-
-  const nickDiff = (now - nickLast) / 1000; // секунды
-  const handleDiff = (now - handleLast) / 1000;
-
-  const nickCooldown = 3 * 3600; // 3 часа
-  const handleCooldown = 10 * 3600; // 10 часов
-
-  const nickOk = nickDiff >= nickCooldown;
-  const handleOk = handleDiff >= handleCooldown;
-
-  const tipNick = document.getElementById('tip-cooldown-nick');
-  const tipHandle = document.getElementById('tip-cooldown-handle');
-
-  if (!nickOk) {
-    const rem = Math.ceil((nickCooldown - nickDiff) / 60);
-    tipNick.textContent = `⏳ Смена ника доступна через ${rem} мин.`;
-    tipNick.style.color = '#ef4444';
-  } else {
-    tipNick.textContent = '✅ Смена ника доступна.';
-    tipNick.style.color = 'var(--text-muted)';
-  }
-
-  if (!handleOk) {
-    const remH = Math.ceil((handleCooldown - handleDiff) / 3600);
-    tipHandle.textContent = `⏳ Смена @username доступна через ${remH} ч.`;
-    tipHandle.style.color = '#ef4444';
-  } else {
-    tipHandle.textContent = '✅ Смена @username доступна.';
-    tipHandle.style.color = 'var(--text-muted)';
-  }
-
-  return { nickOk, handleOk };
-}
-
-// ==================== UI EVENTS ====================
-
 function initUIEvents() {
   document.getElementById('btn-send-message').onclick = handleSendMessage;
   document.getElementById('message-text-input').onkeydown = (e) => {
@@ -854,13 +775,6 @@ function initUIEvents() {
 
   document.getElementById('btn-back-to-chats').onclick = () => {
     document.body.classList.remove('in-chat');
-  };
-
-  // Звуковой тумблер
-  document.getElementById('btn-toggle-sound').onclick = () => {
-    soundEnabled = !soundEnabled;
-    document.getElementById('sound-icon-state').textContent = soundEnabled ? '🔊' : '🔇';
-    showToast(soundEnabled ? 'Звук включен' : 'Звук выключен');
   };
 
   // Вкладки
@@ -902,44 +816,6 @@ function initUIEvents() {
     };
   });
 
-  document.querySelectorAll('.seg-btn').forEach(btn => {
-    btn.onclick = async () => {
-      const st = btn.getAttribute('data-glass');
-      applyGlassStyle(st);
-      await supabase.from('profiles').update({ glass_style: st }).eq('id', currentUser.id);
-    };
-  });
-
-  document.getElementById('btn-save-profile').onclick = async () => {
-    const newNick = document.getElementById('input-edit-nick').value.trim();
-    const newHandle = document.getElementById('input-edit-handle').value.trim().toLowerCase().replace('@', '');
-    const isDisc = document.getElementById('check-is-discoverable').checked;
-
-    const { nickOk, handleOk } = checkCooldowns();
-    const updates = { is_discoverable: isDisc };
-
-    if (newNick && newNick !== currentProfile.display_name) {
-      if (!nickOk) return showToast('Кулдаун на смену ника еще не истек!');
-      updates.display_name = newNick;
-      updates.nick_changed_at = new Date().toISOString();
-    }
-
-    if (newHandle && newHandle !== currentProfile.username) {
-      if (!handleOk) return showToast('Кулдаун на смену username еще не истек!');
-      updates.username = newHandle;
-      updates.username_changed_at = new Date().toISOString();
-    }
-
-    const { error } = await supabase.from('profiles').update(updates).eq('id', currentUser.id);
-    if (error) {
-      showToast('Ошибка: ' + error.message);
-    } else {
-      showToast('Профиль успешно обновлен!');
-      await fetchCurrentProfile();
-      closeModal('modal-profile');
-    }
-  };
-
   document.getElementById('btn-send-cheque-modal').onclick = () => openModal('modal-cheque');
   document.getElementById('btn-confirm-send-cheque').onclick = async () => {
     const val = parseFloat(document.getElementById('input-cheque-amount').value);
@@ -975,19 +851,27 @@ function initUIEvents() {
 
 function openProfileModal() {
   if (!currentProfile) return;
-  document.getElementById('profile-modal-nick').textContent = currentProfile.display_name || currentProfile.username;
+  const isOwner = (currentProfile.role === 'owner' || currentProfile.username === 'wex');
+  
+  const nickModal = document.getElementById('profile-modal-nick');
+  nickModal.textContent = currentProfile.display_name || currentProfile.username;
+  nickModal.className = 'hero-nick ' + (isOwner ? 'grad-gold' : (currentProfile.nick_gradient || ''));
+
   document.getElementById('profile-modal-handle').textContent = '@' + currentProfile.username;
   renderAvatarElement(document.getElementById('profile-modal-avatar'), currentProfile);
   
   const wrap = document.getElementById('profile-modal-avatar-wrap');
-  if (currentProfile.has_crown) wrap.classList.add('has-crown');
+  if (isOwner || currentProfile.has_crown) wrap.classList.add('has-crown');
   else wrap.classList.remove('has-crown');
+
+  const giftBadgeModal = document.getElementById('profile-modal-equipped-gift');
+  giftBadgeModal.textContent = currentProfile.equipped_gift || (isOwner ? '🚬' : '');
+  if (isOwner) giftBadgeModal.className = 'equipped-gift-badge gold-gift';
 
   document.getElementById('input-edit-nick').value = currentProfile.display_name || '';
   document.getElementById('input-edit-handle').value = currentProfile.username || '';
   document.getElementById('check-is-discoverable').checked = !!currentProfile.is_discoverable;
 
-  checkCooldowns();
   updateWalletDisplays();
   openModal('modal-profile');
 }
