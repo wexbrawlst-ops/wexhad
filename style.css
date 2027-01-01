@@ -1,5 +1,5 @@
 /* =========================================================
-   WexHaD Messenger - Modern Mobile & Desktop Styling
+   WexHaD Messenger - Modern Glass UI & Responsiveness
    ========================================================= */
 
 :root {
@@ -33,6 +33,37 @@
   --my-bubble-shadow: 0 4px 15px rgba(123, 44, 191, 0.3);
 }
 
+/* UI GLASS THEMES */
+body.glass-liquid .auth-card,
+body.glass-liquid .modal-card,
+body.glass-liquid .sidebar-chats,
+body.glass-liquid .chat-header,
+body.glass-liquid .chat-composer {
+  background: rgba(18, 20, 32, 0.65) !important;
+  backdrop-filter: blur(28px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(180%) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+body.glass-matte .auth-card,
+body.glass-matte .modal-card,
+body.glass-matte .sidebar-chats,
+body.glass-matte .chat-header,
+body.glass-matte .chat-composer {
+  background: rgba(18, 20, 32, 0.88) !important;
+  backdrop-filter: blur(10px) !important;
+  border-color: rgba(255, 255, 255, 0.06) !important;
+}
+
+body.glass-solid .auth-card,
+body.glass-solid .modal-card,
+body.glass-solid .sidebar-chats,
+body.glass-solid .chat-header,
+body.glass-solid .chat-composer {
+  background: #121420 !important;
+  backdrop-filter: none !important;
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
@@ -63,8 +94,36 @@ button {
 }
 
 /* =========================================================
-   AUTH SCREEN
+   VIP OWNER BADGE
    ========================================================= */
+.owner-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 50%, #b45309 100%);
+  color: #000;
+  font-weight: 800;
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  padding: 2px 8px;
+  border-radius: 8px;
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.55);
+  animation: ownerGlow 2.5s infinite alternate;
+  vertical-align: middle;
+}
+
+@keyframes ownerGlow {
+  from { filter: drop-shadow(0 0 3px rgba(245, 158, 11, 0.4)); }
+  to { filter: drop-shadow(0 0 8px rgba(245, 158, 11, 0.9)); }
+}
+
+.chat-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* AUTH SCREEN */
 .auth-wrapper {
   position: fixed;
   inset: 0;
@@ -88,8 +147,6 @@ button {
   position: relative;
   width: 100%;
   max-width: 420px;
-  background: rgba(24, 27, 42, 0.85);
-  backdrop-filter: blur(20px);
   border: 1px solid var(--border-color);
   border-radius: 24px;
   padding: 36px 32px;
@@ -122,7 +179,6 @@ button {
 .auth-logo h1 {
   font-size: 26px;
   font-weight: 800;
-  letter-spacing: -0.5px;
 }
 
 .auth-subtitle {
@@ -155,7 +211,20 @@ button {
 }
 
 .input-group {
-  margin-bottom: 18px;
+  margin-bottom: 16px;
+}
+
+.input-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.cooldown-pill {
+  font-size: 10px;
+  color: #f59e0b;
+  font-weight: 600;
 }
 
 .input-group label {
@@ -214,10 +283,6 @@ button {
   box-shadow: 0 6px 18px rgba(123, 44, 191, 0.35);
 }
 
-.btn-primary:hover {
-  background: linear-gradient(135deg, var(--primary-hover) 0%, #7b2cbf 100%);
-}
-
 .auth-btn {
   width: 100%;
   margin-top: 10px;
@@ -238,9 +303,7 @@ button {
   text-align: center;
 }
 
-/* =========================================================
-   MESSENGER LAYOUT
-   ========================================================= */
+/* MESSENGER LAYOUT */
 .messenger-layout {
   display: flex;
   width: 100vw;
@@ -249,7 +312,6 @@ button {
   position: relative;
 }
 
-/* LEFT FOLDERS RAIL (DESKTOP) */
 .folders-rail {
   width: 72px;
   background: var(--bg-rail);
@@ -284,7 +346,6 @@ button {
 }
 
 .folder-btn {
-  position: relative;
   width: 46px;
   height: 46px;
   border-radius: 14px;
@@ -294,26 +355,10 @@ button {
   color: var(--text-muted);
 }
 
-.folder-btn:hover {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.05);
-}
-
 .folder-btn.active {
   color: #fff;
   background: var(--primary);
   box-shadow: 0 4px 16px rgba(123, 44, 191, 0.4);
-}
-
-.badge-dot {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 8px;
-  height: 8px;
-  background: var(--danger);
-  border-radius: 50%;
-  border: 2px solid var(--bg-rail);
 }
 
 .wt-icon-gold {
@@ -332,7 +377,6 @@ button {
   height: 100%;
   border-radius: 50%;
   object-fit: cover;
-  border: 1px solid var(--border-color);
 }
 
 .user-status-dot {
@@ -358,7 +402,6 @@ button {
   border-right: 1px solid var(--border-color);
   display: flex;
   flex-direction: column;
-  position: relative;
 }
 
 .sidebar-header {
@@ -396,7 +439,6 @@ button {
 .sidebar-title {
   font-size: 20px;
   font-weight: 800;
-  letter-spacing: -0.3px;
 }
 
 .header-actions {
@@ -418,11 +460,6 @@ button {
   justify-content: center;
   color: var(--text-muted);
   background: rgba(255, 255, 255, 0.04);
-}
-
-.icon-btn:hover {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.08);
 }
 
 .search-wrap {
@@ -457,7 +494,6 @@ button {
   padding: 10px 12px;
   border-radius: 14px;
   cursor: pointer;
-  transition: all 0.15s ease;
   margin-bottom: 4px;
 }
 
@@ -468,6 +504,11 @@ button {
 .chat-item.active {
   background: rgba(123, 44, 191, 0.2);
   border: 1px solid rgba(123, 44, 191, 0.3);
+}
+
+.chat-item.wexbot-item {
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.3);
 }
 
 .chat-item-avatar {
@@ -505,17 +546,6 @@ button {
   text-overflow: ellipsis;
 }
 
-.chat-item-time {
-  font-size: 11px;
-  color: var(--text-dim);
-}
-
-.chat-item-bottom {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
 .chat-item-lastmsg {
   font-size: 12px;
   color: var(--text-muted);
@@ -524,12 +554,11 @@ button {
   text-overflow: ellipsis;
 }
 
-/* MOBILE BOTTOM BAR (DEFAULT HIDDEN ON PC) */
 .mobile-bottom-nav {
   display: none;
 }
 
-/* CHAT MAIN WORKSPACE */
+/* CHAT MAIN */
 .chat-main {
   flex: 1;
   display: flex;
@@ -545,8 +574,6 @@ button {
   align-items: center;
   justify-content: space-between;
   padding: 0 18px;
-  background: rgba(18, 20, 32, 0.75);
-  backdrop-filter: blur(12px);
   z-index: 5;
 }
 
@@ -642,7 +669,7 @@ button {
   font-size: 14px;
 }
 
-/* MESSAGES CONTAINER */
+/* MESSAGES CONTAINER WITH DYNAMIC WALLPAPER */
 .messages-container {
   flex: 1;
   overflow-y: auto;
@@ -650,6 +677,9 @@ button {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  background-size: cover !important;
+  background-position: center !important;
+  background-repeat: no-repeat !important;
 }
 
 .chat-empty-splash {
@@ -887,9 +917,7 @@ button {
 /* COMPOSER */
 .chat-composer {
   padding: 10px 16px;
-  background: rgba(18, 20, 32, 0.85);
   border-top: 1px solid var(--border-color);
-  backdrop-filter: blur(12px);
   position: relative;
 }
 
@@ -997,9 +1025,7 @@ button {
   border-radius: 8px;
 }
 
-/* =========================================================
-   MODALS
-   ========================================================= */
+/* MODALS */
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -1015,7 +1041,6 @@ button {
 .modal-card {
   width: 100%;
   max-width: 480px;
-  background: var(--bg-card);
   border: 1px solid var(--border-color);
   border-radius: 20px;
   overflow: hidden;
@@ -1090,7 +1115,65 @@ button {
   gap: 8px;
 }
 
-/* TOGGLES & SWITCHES */
+/* GLASS STYLE PICKER */
+.glass-style-picker {
+  display: flex;
+  gap: 8px;
+}
+
+.glass-opt-btn {
+  flex: 1;
+  padding: 8px;
+  border-radius: 10px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.glass-opt-btn.active {
+  background: var(--primary);
+  border-color: var(--primary-hover);
+  color: #fff;
+}
+
+/* EXACT USERNAME SEARCH BOX */
+.exact-search-box {
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  padding: 12px;
+}
+
+.exact-search-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* CHAT SETTINGS & DANGER ACTIONS */
+.chat-danger-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+/* WEXBOT MODAL */
+.wexbot-brand-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wexbot-desc {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-bottom: 14px;
+}
+
+/* SWITCHES */
 .settings-toggle-row {
   display: flex;
   align-items: center;
@@ -1248,16 +1331,6 @@ button {
   object-fit: cover;
 }
 
-.profile-gift-floating-badge {
-  position: absolute;
-  bottom: 0;
-  right: 0;
-  font-size: 18px;
-  background: #1e2235;
-  border-radius: 50%;
-  padding: 2px;
-}
-
 .user-status-pill {
   display: inline-flex;
   align-items: center;
@@ -1281,6 +1354,14 @@ button {
   background: var(--success);
 }
 
+.view-user-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
 .view-user-nick {
   font-size: 18px;
   font-weight: 800;
@@ -1292,29 +1373,13 @@ button {
   margin-bottom: 14px;
 }
 
-.user-profile-meta-chips {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-bottom: 16px;
-}
-
-.meta-chip {
-  display: flex;
-  justify-content: space-between;
-  background: var(--bg-input);
-  border-radius: 10px;
-  padding: 8px 12px;
-  font-size: 12px;
-}
-
 .view-profile-actions {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-/* CUSTOMIZER */
+/* BUBBLE CUSTOMIZER */
 .customizer-body {
   display: flex;
   flex-direction: column;
@@ -1522,28 +1587,6 @@ button {
   color: #fff;
 }
 
-/* GIFT GLOWS */
-.gift-glow-heart_red {
-  box-shadow: 0 0 15px rgba(239, 68, 68, 0.8) !important;
-  border: 2px solid #ef4444 !important;
-}
-.gift-glow-heart_black {
-  box-shadow: 0 0 15px rgba(168, 85, 247, 0.8) !important;
-  border: 2px solid #a855f7 !important;
-}
-.gift-glow-teddy {
-  box-shadow: 0 0 15px rgba(245, 158, 11, 0.8) !important;
-  border: 2px solid #f59e0b !important;
-}
-.gift-glow-planet {
-  box-shadow: 0 0 18px rgba(56, 189, 248, 0.8) !important;
-  border: 2px solid #38bdf8 !important;
-}
-.gift-glow-cigarette {
-  box-shadow: 0 0 15px rgba(148, 163, 184, 0.8) !important;
-  border: 2px solid #94a3b8 !important;
-}
-
 /* USER PICK ROW */
 .user-select-scroll {
   max-height: 200px;
@@ -1625,16 +1668,12 @@ button {
   font-size: 13px;
 }
 
-/* =========================================================
-   MOBILE RESPONSIVENESS (TELEGRAM-LIKE EXPERIENCE)
-   ========================================================= */
+/* MOBILE RESPONSIVENESS */
 @media (max-width: 768px) {
-  /* Скрываем громоздкую боковую панель на телефонах */
   .folders-rail {
     display: none !important;
   }
 
-  /* В шапке списка чатов показываем аватарку пользователя и WellTon */
   .mobile-profile-avatar-trigger {
     display: block !important;
   }
@@ -1642,7 +1681,6 @@ button {
     display: flex !important;
   }
 
-  /* Нижняя панель навигации (iOS/Android) */
   .mobile-bottom-nav {
     display: flex !important;
     height: 60px;
@@ -1670,13 +1708,11 @@ button {
     color: var(--primary-hover);
   }
 
-  /* Список чатов занимает весь экран по умолчанию */
   .sidebar-chats {
     width: 100% !important;
     height: 100%;
   }
 
-  /* Область чата по умолчанию скрыта, открывается при клике на чат */
   .chat-main {
     display: none;
     width: 100vw;
@@ -1691,13 +1727,11 @@ button {
     background: var(--bg-main);
   }
 
-  /* Показываем стрелочку "Назад" в чате */
   .btn-back-mobile {
     display: flex !important;
     margin-right: 4px;
   }
 
-  /* Буфер под клавиатуру и safe-area */
   .chat-composer {
     padding-bottom: max(10px, env(safe-area-inset-bottom));
   }
