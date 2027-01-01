@@ -1,3 +1,9 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const supabase = createClient(
+  "https://ityafrxbfgsgmcmyjnwv.supabase.co",
+  "sb_publishable_ljCZOGdPJZqZcgBuVgE8FQ_2e3NzxZG"
+);
 const $ = (id) => document.getElementById(id);
 const store = {
   get(k, d){ try { const v = localStorage.getItem(k); return v==null ? d : JSON.parse(v) } catch { return d } },
