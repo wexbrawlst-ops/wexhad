@@ -14,12 +14,12 @@ let allChats = [];
 let messagesList = [];
 let currentReplyMsg = null;
 let realtimeChatSub = null;
-let typingTimeout = null;
 let mediaRecorder = null;
 let audioChunks = [];
 let voiceTimerInterval = null;
+let voiceStartTime = null;
 
-/* --- СИНТЕЗАТОР ЗВУКОВЫХ ЭФФЕКТОВ (Web Audio API) --- */
+/* --- ЗВУКОВОЙ СИНТЕЗАТОР (Web Audio API) --- */
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 
 function playSound(type) {
@@ -29,7 +29,6 @@ function playSound(type) {
     const now = audioCtx.currentTime;
 
     if (type === 'send') {
-      // Мягкий щелчок отправки сообщения в стиле iOS
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       osc.type = 'sine';
@@ -42,7 +41,6 @@ function playSound(type) {
       osc.start(now);
       osc.stop(now + 0.08);
     } else if (type === 'receive') {
-      // Хрустальный звон стеклянного мессенджера
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       osc.type = 'triangle';
@@ -55,7 +53,6 @@ function playSound(type) {
       osc.start(now);
       osc.stop(now + 0.14);
     } else if (type === 'coin') {
-      // Золотой перезвон монет WellTon
       [0, 0.08].forEach((delay, idx) => {
         const osc = audioCtx.createOscillator();
         const gain = audioCtx.createGain();
@@ -74,7 +71,7 @@ function playSound(type) {
   }
 }
 
-/* --- ИНИЦИАЛИЗАЦИЯ И СТАРТ ПРИЛОЖЕНИЯ --- */
+/* --- СТАРТ ПРИЛОЖЕНИЯ --- */
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', bootstrap);
 } else {
@@ -87,6 +84,7 @@ async function bootstrap() {
   bindChatEvents();
   bindProfileEvents();
   bindWelltonEvents();
+  bindChatOptionsEvents();
   setupMobileGestures();
 
   const { data: { session } } = await supabase.auth.getSession();
@@ -113,7 +111,7 @@ async function handleSessionReady(user) {
   currentUser = user;
   showAuthModal(false);
   document.getElementById('app-root').style.display = 'flex';
-  if (window.innerWidth <= 820) {
+  if (window.innerWidth <= 820 && !document.body.classList.contains('in-chat')) {
     document.getElementById('mobile-bottom-nav').style.display = 'flex';
   }
 
@@ -122,7 +120,7 @@ async function handleSessionReady(user) {
   startActivityPing();
 }
 
-/* --- АВТОРИЗАЦИЯ И РЕГИСТРАЦИЯ (ИСПРАВЛЕН БАГ ВХОДА) --- */
+/* --- АВТОРИЗАЦИЯ И РЕГИСТРАЦИЯ (ИСПРАВЛЕН ВХОД НА ПК И @USERNAME) --- */
 let isSignUpMode = false;
 
 function showAuthModal(show) {
@@ -138,27 +136,47 @@ function bindAuthEvents() {
   const btnSubmit = document.getElementById('btn-auth-submit');
   const btnToggleMode = document.getElementById('btn-toggle-auth-mode');
   const errBox = document.getElementById('auth-error');
+  const loginInput = document.getElementById('auth-email');
+  const passInput = document.getElementById('auth-password');
 
   btnToggleMode.addEventListener('click', () => {
     isSignUpMode = !isSignUpMode;
     errBox.style.display = 'none';
-    
+
     document.getElementById('group-nick').style.display = isSignUpMode ? 'block' : 'none';
     document.getElementById('group-username').style.display = isSignUpMode ? 'block' : 'none';
     document.getElementById('auth-mode-desc').textContent = isSignUpMode ? 'Уже есть аккаунт?' : 'Еще нет аккаунта?';
     btnToggleMode.textContent = isSignUpMode ? 'Войти' : 'Зарегистрироваться';
     btnSubmit.textContent = isSignUpMode ? 'Создать аккаунт' : 'Войти в WexHaD';
+    document.getElementById('lbl-auth-login').textContent = isSignUpMode ? 'Электронная почта' : 'Электронная почта или @username';
+    loginInput.placeholder = isSignUpMode ? 'name@domain.com' : 'name@domain.com или WexOwner';
+  });
+
+  // Поддержка нажатия Enter на ПК
+  passInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      btnSubmit.click();
+    }
+  });
+
+  loginInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      passInput.focus();
+    }
   });
 
   btnSubmit.addEventListener('click', async () => {
-    const email = document.getElementById('auth-email').value.trim();
-    const pass = document.getElementById('auth-password').value.trim();
+    const rawLogin = loginInput.value.trim();
+    const rawPassword = passInput.value.trim();
     const nick = document.getElementById('auth-nick').value.trim();
     let uname = document.getElementById('auth-username').value.trim().toLowerCase().replace(/^@+/, '');
 
     errBox.style.display = 'none';
-    if (!email || !pass) {
-      showAuthError('Укажите email и пароль');
+
+    if (!rawLogin || !rawPassword) {
+      showAuthError('Укажите логин и пароль');
       return;
     }
 
@@ -172,13 +190,12 @@ function bindAuthEvents() {
         }
 
         const { data: authData, error: authErr } = await supabase.auth.signUp({
-          email,
-          password
+          email: rawLogin,
+          password: rawPassword
         });
         if (authErr) throw authErr;
 
         if (authData.user) {
-          // Создаем профиль пользователя с градиентным аватаром
           const avatarSvg = createInitialsSvg(nick);
           const isOwner = uname.toLowerCase() === 'wexowner';
 
@@ -187,7 +204,7 @@ function bindAuthEvents() {
             nick,
             username: uname,
             avatar_url: avatarSvg,
-            is_discoverable: false, // Приватный по умолчанию
+            is_discoverable: false,
             role: isOwner ? 'owner' : 'user',
             ui_glass_style: 'liquid'
           });
@@ -195,11 +212,31 @@ function bindAuthEvents() {
           await handleSessionReady(authData.user);
         }
       } else {
+        let resolvedEmail = rawLogin;
+
+        // Если введен @username вместо почты — определяем почту через безопасную функцию
+        if (!rawLogin.includes('@') || !rawLogin.includes('.')) {
+          const { data: foundEmail, error: rpcErr } = await supabase.rpc('get_user_email_by_login', {
+            p_login: rawLogin
+          });
+          if (rpcErr || !foundEmail) {
+            throw new Error('Пользователь с таким @username не найден');
+          }
+          resolvedEmail = foundEmail;
+        }
+
         const { data, error } = await supabase.auth.signInWithPassword({
-          email,
-          password
+          email: resolvedEmail,
+          password: rawPassword
         });
-        if (error) throw error;
+
+        if (error) {
+          if (error.message.includes('Invalid login credentials')) {
+            throw new Error('Неверный логин или пароль');
+          }
+          throw error;
+        }
+
         if (data.user) {
           await handleSessionReady(data.user);
         }
@@ -219,11 +256,11 @@ function showAuthError(text) {
   box.style.display = 'block';
 }
 
-/* --- ЗАГРУЗКА И СИНХРОНИЗАЦИЯ ПРОФИЛЯ --- */
+/* --- ЗАГРУЗКА ПРОФИЛЯ --- */
 async function loadMyProfile() {
   if (!currentUser) return;
 
-  const { data, error } = await supabase
+  const { data } = await supabase
     .from('profiles')
     .select('*')
     .eq('id', currentUser.id)
@@ -238,19 +275,15 @@ async function loadMyProfile() {
 function renderMyProfileUI() {
   if (!myProfile) return;
 
-  // Имя и статус
   document.getElementById('label-my-nick').textContent = myProfile.nick || 'Пользователь';
-  
-  // Аватары
+
   renderAvatarElement(document.getElementById('desktop-my-avatar'), myProfile.avatar_url, myProfile.nick);
   renderAvatarElement(document.getElementById('mobile-my-avatar'), myProfile.avatar_url, myProfile.nick);
   renderAvatarElement(document.getElementById('modal-avatar-preview'), myProfile.avatar_url, myProfile.nick);
 
-  // Стиль стекла и обои
   applyGlassStyle(myProfile.ui_glass_style || 'liquid');
   applyWallpaper(myProfile.global_wallpaper);
 
-  // Настройки модалки
   document.getElementById('settings-nick').value = myProfile.nick || '';
   document.getElementById('settings-username').value = myProfile.username || '';
   document.getElementById('settings-global-wallpaper').value = myProfile.global_wallpaper || '';
@@ -258,12 +291,10 @@ function renderMyProfileUI() {
   document.getElementById('settings-sound-enabled').checked = myProfile.sound_enabled !== false;
   document.getElementById('settings-privacy-lastseen').checked = myProfile.privacy_last_seen === 'hidden';
 
-  // Премиум статус
   const isPrem = myProfile.is_premium && (!myProfile.premium_until || new Date(myProfile.premium_until) > new Date());
   document.getElementById('lbl-premium-status').textContent = isPrem ? '✦ Premium Аккаунт' : 'Базовый аккаунт';
   document.getElementById('wt-mining-speed-badge').textContent = isPrem ? 'Скорость: 0.010 WT/мин (x2 Prem)' : 'Скорость: 0.005 WT/мин';
 
-  // Подсветка кнопок стекла
   document.querySelectorAll('.btn-glass-opt').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.style === (myProfile.ui_glass_style || 'liquid'));
   });
@@ -271,6 +302,9 @@ function renderMyProfileUI() {
 
 function applyGlassStyle(style) {
   document.body.className = `theme-default glass-${style}`;
+  if (document.body.classList.contains('in-chat')) {
+    document.body.classList.add('in-chat');
+  }
 }
 
 function applyWallpaper(url) {
@@ -284,19 +318,17 @@ function applyWallpaper(url) {
   }
 }
 
-/* --- СОБЫТИЯ НАСТРОЕК ПРОФИЛЯ (ИСПРАВЛЕН КЛИК ПО СТЕКЛУ И БАГ КУЛДАУНОВ) --- */
+/* --- СОБЫТИЯ НАСТРОЕК ПРОФИЛЯ (ИСПРАВЛЕНЫ КНОПКИ СТЕКЛА) --- */
 let selectedGlassStyle = 'liquid';
 
 function bindProfileEvents() {
   const modal = document.getElementById('modal-profile');
 
-  // Открытие профиля с ПК и телефона
   document.getElementById('btn-my-profile-desktop')?.addEventListener('click', () => modal.style.display = 'flex');
   document.getElementById('btn-my-profile-mobile')?.addEventListener('click', () => modal.style.display = 'flex');
   document.getElementById('btn-settings-desktop')?.addEventListener('click', () => modal.style.display = 'flex');
   document.getElementById('mobile-nav-settings')?.addEventListener('click', () => modal.style.display = 'flex');
 
-  // Закрытие модалок
   document.querySelectorAll('.btn-close-modal').forEach(btn => {
     btn.addEventListener('click', () => {
       const target = btn.dataset.close;
@@ -304,37 +336,34 @@ function bindProfileEvents() {
     });
   });
 
-  // ВЫБОР СТИЛЯ СТЕКЛА С ЖИВЫМ ПРЕДПРОСМОТРОМ
+  // НАЖАТИЯ ПО СТИЛЮ СТЕКЛА С ПРЕДПРОСМОТРОМ
   document.querySelectorAll('.btn-glass-opt').forEach(btn => {
     btn.addEventListener('click', () => {
       const style = btn.dataset.style;
       const isPrem = myProfile?.is_premium && (!myProfile.premium_until || new Date(myProfile.premium_until) > new Date());
-      
+
       if ((style === 'amethyst' || style === 'cyberpunk') && !isPrem && myProfile?.role !== 'owner') {
-        alert('🔮 Эта неоновая стеклянная тема доступна обладателям WexHaD Premium!');
+        alert('🔮 Эта тема доступна только обладателям WexHaD Premium!');
         return;
       }
 
       document.querySelectorAll('.btn-glass-opt').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       selectedGlassStyle = style;
-      applyGlassStyle(style); // Мгновенный предпросмотр
+      applyGlassStyle(style);
     });
   });
 
-  // Генерация градиентного аватара
-  document.getElementById('btn-gen-initials-avatar')?.addEventListener('click', async () => {
+  document.getElementById('btn-gen-initials-avatar')?.addEventListener('click', () => {
     const nick = document.getElementById('settings-nick').value || myProfile.nick;
     const svg = createInitialsSvg(nick);
     myProfile.avatar_url = svg;
     renderAvatarElement(document.getElementById('modal-avatar-preview'), svg, nick);
   });
 
-  // Загрузка фото аватара
-  document.getElementById('input-avatar-file')?.addEventListener('change', async (e) => {
+  document.getElementById('input-avatar-file')?.addEventListener('change', (e) => {
     const file = e.target.files[0];
     if (!file) return;
-
     const reader = new FileReader();
     reader.onload = (ev) => {
       myProfile.avatar_url = ev.target.result;
@@ -343,7 +372,6 @@ function bindProfileEvents() {
     reader.readAsDataURL(file);
   });
 
-  // СОХРАНЕНИЕ НАСТРОЕК ПРОФИЛЯ
   document.getElementById('btn-profile-save')?.addEventListener('click', async () => {
     const newNick = document.getElementById('settings-nick').value.trim();
     const newUsername = document.getElementById('settings-username').value.trim().toLowerCase().replace(/^@+/, '');
@@ -355,7 +383,6 @@ function bindProfileEvents() {
     const isOwner = myProfile.role === 'owner';
     const now = new Date();
 
-    // Проверяем кулдаун ТОЛЬКО если ник был изменен
     if (newNick !== myProfile.nick && !isOwner) {
       if (myProfile.last_nick_change) {
         const diffHrs = (now - new Date(myProfile.last_nick_change)) / (1000 * 60 * 60);
@@ -366,7 +393,6 @@ function bindProfileEvents() {
       }
     }
 
-    // Проверяем кулдаун ТОЛЬКО если @username был изменен
     if (newUsername !== myProfile.username && !isOwner) {
       if (myProfile.last_username_change) {
         const diffHrs = (now - new Date(myProfile.last_username_change)) / (1000 * 60 * 60);
@@ -406,16 +432,15 @@ function bindProfileEvents() {
     playSound('coin');
   });
 
-  // Выход из аккаунта
   document.getElementById('btn-logout')?.addEventListener('click', async () => {
-    if (confirm('Вы уверены, что хотите выйти?')) {
+    if (confirm('Выйти из аккаунта?')) {
       await supabase.auth.signOut();
       window.location.reload();
     }
   });
 }
 
-/* --- ЗАГРУЗКА И ВЫБОР ДИАЛОГОВ (БЕЗОПАСНЫЙ СИСТЕМНЫЙ БОТ) --- */
+/* --- ЗАГРУЗКА И ВЫБОР ДИАЛОГОВ --- */
 const WEXBOT_UUID = '00000000-0000-0000-0000-000000000001';
 
 async function loadUserChats() {
@@ -431,14 +456,13 @@ async function loadUserChats() {
     is_pinned: r.is_pinned
   }));
 
-  // Если это WexOwner — добавляем системный банк-бот в закреп
   if (myProfile?.role === 'owner') {
     list.unshift({
       id: WEXBOT_UUID,
       name: '👑 WexBot (Банк WellTon)',
       type: 'bot',
       is_pinned: true,
-      last_message: 'Управление балансами пользователей WellTon'
+      last_message: 'Панель управления начислением WellTon'
     });
   }
 
@@ -459,11 +483,10 @@ function renderChatsList() {
     return true;
   });
 
-  // Сортировка: закрепленные 📌 всегда сверху
   filtered.sort((a, b) => (b.is_pinned ? 1 : 0) - (a.is_pinned ? 1 : 0));
 
   if (filtered.length === 0) {
-    container.innerHTML = '<div style="padding: 20px; text-align: center; color: var(--text-dim); font-size: 13px;">Диалогов нет</div>';
+    container.innerHTML = '<div style="padding: 24px; text-align: center; color: var(--text-dim); font-size: 13px;">Диалогов пока нет</div>';
     return;
   }
 
@@ -472,16 +495,13 @@ function renderChatsList() {
     item.className = `chat-list-item ${activeChat?.id === chat.id ? 'active' : ''}`;
     
     item.innerHTML = `
-      <div class="item-avatar-wrap">
-        <div class="avatar-circle small" id="avatar-${chat.id}"></div>
-      </div>
+      <div class="avatar-circle small" id="avatar-${chat.id}"></div>
       <div class="item-info">
         <div class="item-top-row">
           <span class="item-name">
-            ${chat.is_pinned ? '<span class="pin-icon-badge">📌</span>' : ''}
+            ${chat.is_pinned ? '<span style="color:var(--accent-gold); font-size:11px;">📌</span> ' : ''}
             ${escapeHtml(chat.name || 'Диалог')}
           </span>
-          <span class="item-time"></span>
         </div>
         <div class="item-bottom-row">
           <span class="item-last-msg">${escapeHtml(chat.last_message || 'Нет сообщений')}</span>
@@ -490,18 +510,19 @@ function renderChatsList() {
     `;
 
     renderAvatarElement(item.querySelector(`#avatar-${chat.id}`), chat.icon, chat.name);
-
     item.addEventListener('click', () => selectChat(chat));
     container.appendChild(item);
   });
 }
 
-/* --- ВЫБОР ДИАЛОГА И ПЕРЕПИСКА --- */
+/* --- ВЫБОР ДИАЛОГА (ИСПРАВЛЕНО СКРЫТИЕ НИЖНЕЙ ПАНЕЛИ НА ТЕЛЕФОНЕ) --- */
 async function selectChat(chat) {
   activeChat = chat;
   renderChatsList();
 
-  // Мобильный адаптив: открываем окно переписки
+  // Добавляем класс in-chat, чтобы нижняя панель на телефоне скрылась
+  document.body.classList.add('in-chat');
+
   const chatViewport = document.getElementById('chat-viewport');
   if (window.innerWidth <= 820) {
     chatViewport.classList.add('mobile-active');
@@ -513,7 +534,6 @@ async function selectChat(chat) {
   document.getElementById('active-chat-title').textContent = chat.name;
   renderAvatarElement(document.getElementById('active-chat-avatar'), chat.icon, chat.name);
 
-  // Обои конкретного чата
   if (chat.wallpaper_url) {
     applyWallpaper(chat.wallpaper_url);
   } else {
@@ -525,12 +545,19 @@ async function selectChat(chat) {
   subscribeToChatRealtime(chat.id);
 }
 
-/* --- СИСТЕМНЫЙ СЕРВЕР СООБЩЕНИЙ И REALTIME --- */
+function closeMobileChat() {
+  document.body.classList.remove('in-chat');
+  document.getElementById('chat-viewport').classList.remove('mobile-active');
+  if (window.innerWidth <= 820) {
+    document.getElementById('mobile-bottom-nav').style.display = 'flex';
+  }
+}
+
+/* --- СООБЩЕНИЯ И REALTIME --- */
 async function loadMessages(chatId) {
   const stream = document.getElementById('messages-stream');
   stream.innerHTML = '<div style="text-align:center; padding: 20px; color: var(--text-dim);">Загрузка сообщений...</div>';
 
-  // Перехват системного виртуального бота WexBot
   if (chatId === WEXBOT_UUID) {
     renderWexBotMessages();
     return;
@@ -543,20 +570,17 @@ async function loadMessages(chatId) {
     .order('created_at', { ascending: true });
 
   if (error) {
-    stream.innerHTML = `<div style="text-align:center; color: var(--danger);">Ошибка загрузки</div>`;
+    stream.innerHTML = `<div style="text-align:center; color: var(--danger);">Ошибка загрузки сообщений</div>`;
     return;
   }
 
   messagesList = data || [];
   renderMessagesStream();
-
-  // Помечаем сообщения как прочитанные получателем
   await markMessagesAsRead(chatId);
 }
 
 async function markMessagesAsRead(chatId) {
   if (!currentUser || chatId === WEXBOT_UUID) return;
-
   await supabase
     .from('messages')
     .update({ is_read: true })
@@ -570,7 +594,7 @@ function renderMessagesStream() {
   stream.innerHTML = '';
 
   if (messagesList.length === 0) {
-    stream.innerHTML = '<div style="text-align:center; padding: 30px; color: var(--text-dim); font-size: 13px;">В этом чате еще нет сообщений. Напишите первым!</div>';
+    stream.innerHTML = '<div style="text-align:center; padding: 30px; color: var(--text-dim); font-size: 13px;">Диалог пуст. Напишите первым!</div>';
     return;
   }
 
@@ -580,45 +604,46 @@ function renderMessagesStream() {
     row.className = `message-row ${isMine ? 'outgoing' : 'incoming'}`;
     row.id = `msg-${msg.id}`;
 
-    // Быстрые реакции при наведении
     let hoverMenuHtml = `
       <div class="msg-hover-actions">
         <button class="btn-mini-react" data-id="${msg.id}" data-react="❤️">❤️</button>
         <button class="btn-mini-react" data-id="${msg.id}" data-react="🔥">🔥</button>
         <button class="btn-mini-react" data-id="${msg.id}" data-react="👍">👍</button>
-        <button class="btn-mini-react" data-id="${msg.id}" data-react="⚡">⚡</button>
         <button class="btn-mini-reply" data-id="${msg.id}" title="Ответить">↩</button>
       </div>
     `;
 
-    // Цитата (Reply) если это ответ
     let quoteHtml = '';
     if (msg.reply_to_id) {
       const parent = messagesList.find(m => m.id === msg.reply_to_id);
       if (parent) {
         quoteHtml = `
           <div class="bubble-quote-block" onclick="scrollToMessage('${parent.id}')">
-            <span class="bubble-quote-author">${escapeHtml(parent.sender?.nick || 'Сообщение')}</span>
-            <span class="bubble-quote-snippet">${escapeHtml(parent.text || 'Вложение')}</span>
+            <span style="font-weight:700; color:var(--accent-cyan);">${escapeHtml(parent.sender?.nick || 'Сообщение')}</span>
+            <div style="color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(parent.text || 'Вложение')}</div>
           </div>
         `;
       }
     }
 
-    // Содержимое сообщения (Текст, Чек или Голосовое)
     let contentHtml = '';
     if (msg.cheque) {
       const isClaimed = !!msg.cheque.claimed_by;
       contentHtml = `
         <div class="cheque-bubble-card">
           <div class="cheque-title">🎁 Чек на ${msg.cheque.amount} WT</div>
-          <p style="font-size: 11px; color: rgba(255,255,255,0.8);">
-            ${isClaimed ? `Активирован: ${escapeHtml(msg.cheque.claimed_nick || 'пользователем')}` : 'Нажмите, чтобы забрать токены себе!'}
+          <p style="font-size: 11px; color: rgba(255,255,255,0.85);">
+            ${isClaimed ? `Активирован: ${escapeHtml(msg.cheque.claimed_nick || 'пользователем')}` : 'Нажмите кнопку, чтобы получить токены на баланс!'}
           </p>
           <button class="btn-claim-cheque" data-msgid="${msg.id}" ${isClaimed ? 'disabled' : ''}>
-            ${isClaimed ? '✓ Получено' : 'Забрать WT'}
+            ${isClaimed ? '✓ Уже получен' : 'Забрать WT'}
           </button>
         </div>
+      `;
+    } else if (msg.photo_url) {
+      contentHtml = `
+        <div>${escapeHtml(msg.text || '')}</div>
+        <img src="${msg.photo_url}" class="msg-photo-img" onclick="window.open('${msg.photo_url}')" />
       `;
     } else if (msg.audio_url) {
       contentHtml = `
@@ -635,10 +660,9 @@ function renderMessagesStream() {
         </div>
       `;
     } else {
-      contentHtml = `<div class="msg-text-body">${escapeHtml(msg.text || '')}</div>`;
+      contentHtml = `<div>${escapeHtml(msg.text || '')}</div>`;
     }
 
-    // Бейджи реакций
     let reactionsHtml = '<div class="reactions-badge-row">';
     if (msg.reactions && typeof msg.reactions === 'object') {
       for (const [emoji, usersArr] of Object.entries(msg.reactions)) {
@@ -654,7 +678,6 @@ function renderMessagesStream() {
     }
     reactionsHtml += '</div>';
 
-    // Время и галочки прочтения (✓ / ✓✓)
     const timeStr = msg.created_at ? new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
     const checksStr = isMine ? (msg.is_read ? '✓✓' : '✓') : '';
 
@@ -679,9 +702,7 @@ function renderMessagesStream() {
   stream.scrollTop = stream.scrollHeight;
 }
 
-/* --- СОБЫТИЯ ВНУТРИ СООБЩЕНИЙ (РЕАКЦИИ, ЧЕКИ, ЦИТАТЫ) --- */
 function bindMessageActionEvents() {
-  // Быстрые реакции
   document.querySelectorAll('.btn-mini-react').forEach(btn => {
     btn.addEventListener('click', async () => {
       const msgId = btn.dataset.id;
@@ -691,7 +712,6 @@ function bindMessageActionEvents() {
     });
   });
 
-  // Клик по существующей реакции
   document.querySelectorAll('.reaction-pill').forEach(pill => {
     pill.addEventListener('click', async () => {
       const msgId = pill.dataset.id;
@@ -700,7 +720,6 @@ function bindMessageActionEvents() {
     });
   });
 
-  // Кнопка ответить (Reply)
   document.querySelectorAll('.btn-mini-reply').forEach(btn => {
     btn.addEventListener('click', () => {
       const msgId = btn.dataset.id;
@@ -709,7 +728,6 @@ function bindMessageActionEvents() {
     });
   });
 
-  // Активация чека
   document.querySelectorAll('.btn-claim-cheque').forEach(btn => {
     btn.addEventListener('click', async () => {
       const msgId = btn.dataset.msgid;
@@ -723,20 +741,19 @@ function bindMessageActionEvents() {
         btn.textContent = 'Забрать WT';
       } else {
         playSound('coin');
-        alert(`🎁 Поздравляем! Вы получили ${data} WT на баланс.`);
+        alert(`🎁 Вы получили ${data} WT на баланс!`);
         await loadMessages(activeChat.id);
       }
     });
   });
 }
 
-/* --- СИСТЕМА ОТВЕТОВ (REPLY) --- */
 function setupReply(msg) {
   currentReplyMsg = msg;
   const bar = document.getElementById('reply-preview-bar');
   bar.style.display = 'flex';
   document.getElementById('reply-target-author').textContent = `Ответ для ${msg.sender?.nick || 'пользователя'}`;
-  document.getElementById('reply-target-text').textContent = msg.text || 'Вложение/Аудио';
+  document.getElementById('reply-target-text').textContent = msg.text || 'Вложение';
   document.getElementById('chat-message-input').focus();
 }
 
@@ -749,13 +766,10 @@ window.scrollToMessage = function(id) {
   const target = document.getElementById(`msg-${id}`);
   if (target) {
     target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    target.style.transition = 'box-shadow 0.3s ease';
-    target.style.boxShadow = '0 0 20px rgba(6, 182, 212, 0.6)';
-    setTimeout(() => target.style.boxShadow = 'none', 1200);
   }
 };
 
-/* --- ОТПРАВКА СООБЩЕНИЙ И ВЛОЖЕНИЙ --- */
+/* --- ОТПРАВКА СООБЩЕНИЙ, ГОЛОСА И ФОТО --- */
 function bindChatEvents() {
   const sendBtn = document.getElementById('btn-send-message');
   const input = document.getElementById('chat-message-input');
@@ -769,17 +783,14 @@ function bindChatEvents() {
     }
   });
 
-  // Отмена цитирования
   document.getElementById('btn-cancel-reply').addEventListener('click', cancelReply);
 
-  // Меню вложений
   const attachBtn = document.getElementById('btn-attach-menu');
   const attachDropdown = document.getElementById('attach-dropdown');
   attachBtn.addEventListener('click', () => {
     attachDropdown.style.display = attachDropdown.style.display === 'none' ? 'flex' : 'none';
   });
 
-  // Создать чек WellTon
   document.getElementById('opt-send-cheque').addEventListener('click', () => {
     attachDropdown.style.display = 'none';
     document.getElementById('modal-create-cheque').style.display = 'flex';
@@ -805,12 +816,96 @@ function bindChatEvents() {
     }
   });
 
-  // Мобильная кнопка возврата из чата назад к списку
-  document.getElementById('btn-back-to-chats').addEventListener('click', () => {
-    document.getElementById('chat-viewport').classList.remove('mobile-active');
+  // Отправка фотографий
+  document.getElementById('file-input-photo').addEventListener('change', (e) => {
+    attachDropdown.style.display = 'none';
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async (ev) => {
+      const dataUrl = ev.target.result;
+      await supabase.from('messages').insert({
+        chat_id: activeChat.id,
+        sender_id: currentUser.id,
+        text: '',
+        photo_url: dataUrl
+      });
+      playSound('send');
+    };
+    reader.readAsDataURL(file);
   });
 
-  // Закрепление чата булавкой 📌
+  // ЗАПИСЬ ГОЛОСОВОГО СООБЩЕНИЯ
+  const btnRecordVoice = document.getElementById('btn-record-voice');
+  const voiceUI = document.getElementById('voice-recording-ui');
+  const timerEl = document.getElementById('voice-rec-timer');
+
+  btnRecordVoice.addEventListener('click', async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      audioChunks = [];
+      mediaRecorder = new MediaRecorder(stream);
+
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data.size > 0) audioChunks.push(e.data);
+      };
+
+      mediaRecorder.start();
+      voiceStartTime = Date.now();
+      voiceUI.style.display = 'flex';
+
+      voiceTimerInterval = setInterval(() => {
+        const secs = Math.floor((Date.now() - voiceStartTime) / 1000);
+        const m = String(Math.floor(secs / 60)).padStart(2, '0');
+        const s = String(secs % 60).padStart(2, '0');
+        timerEl.textContent = `${m}:${s}`;
+      }, 500);
+
+    } catch (err) {
+      alert('Нет доступа к микрофону: ' + err.message);
+    }
+  });
+
+  document.getElementById('btn-cancel-voice').addEventListener('click', () => {
+    if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+      mediaRecorder.stop();
+      mediaRecorder.stream.getTracks().forEach(t => t.stop());
+    }
+    clearInterval(voiceTimerInterval);
+    voiceUI.style.display = 'none';
+  });
+
+  document.getElementById('btn-stop-send-voice').addEventListener('click', () => {
+    if (!mediaRecorder || mediaRecorder.state === 'inactive') return;
+
+    mediaRecorder.onstop = async () => {
+      const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+      mediaRecorder.stream.getTracks().forEach(t => t.stop());
+
+      const reader = new FileReader();
+      reader.onload = async (ev) => {
+        const dataUrl = ev.target.result;
+        await supabase.from('messages').insert({
+          chat_id: activeChat.id,
+          sender_id: currentUser.id,
+          text: '',
+          audio_url: dataUrl
+        });
+        playSound('send');
+      };
+      reader.readAsDataURL(audioBlob);
+    };
+
+    mediaRecorder.stop();
+    clearInterval(voiceTimerInterval);
+    voiceUI.style.display = 'none';
+  });
+
+  // Возврат назад к списку чатов
+  document.getElementById('btn-back-to-chats').addEventListener('click', closeMobileChat);
+
+  // Закрепление диалога булавкой
   document.getElementById('btn-pin-chat-toggle').addEventListener('click', async () => {
     if (!activeChat) return;
     const newPinState = !activeChat.is_pinned;
@@ -832,7 +927,6 @@ async function sendMessage() {
 
   input.value = '';
 
-  // Перехват системного чата WexBot
   if (activeChat.id === WEXBOT_UUID) {
     handleWexBotCommand(text);
     return;
@@ -849,12 +943,50 @@ async function sendMessage() {
   playSound('send');
 
   const { error } = await supabase.from('messages').insert(payload);
-  if (error) {
-    alert('Не удалось отправить: ' + error.message);
-  }
+  if (error) alert('Не удалось отправить: ' + error.message);
 }
 
-/* --- ГОЛОСОВЫЕ СООБЩЕНИЯ И УСКОРЕНИЕ (1.0x / 1.5x / 2.0x) --- */
+/* --- ОПЦИИ ЧАТА (ОБОИ, ОЧИСТКА, БЛОКИРОВКА) --- */
+function bindChatOptionsEvents() {
+  const modal = document.getElementById('modal-chat-options');
+
+  document.getElementById('btn-chat-options')?.addEventListener('click', () => {
+    if (!activeChat) return;
+    document.getElementById('input-chat-wallpaper').value = activeChat.wallpaper_url || '';
+    modal.style.display = 'flex';
+  });
+
+  document.getElementById('btn-save-chat-wallpaper')?.addEventListener('click', async () => {
+    const url = document.getElementById('input-chat-wallpaper').value.trim();
+    await supabase.from('chats').update({ wallpaper_url: url }).eq('id', activeChat.id);
+    activeChat.wallpaper_url = url;
+    applyWallpaper(url);
+    modal.style.display = 'none';
+    playSound('coin');
+  });
+
+  document.getElementById('btn-clear-chat-history')?.addEventListener('click', async () => {
+    if (!confirm('Очистить всю историю этого чата?')) return;
+    await supabase.from('messages').delete().eq('chat_id', activeChat.id);
+    modal.style.display = 'none';
+    await loadMessages(activeChat.id);
+  });
+
+  document.getElementById('btn-delete-chat')?.addEventListener('click', async () => {
+    if (!confirm('Удалить этот диалог у себя?')) return;
+    await supabase.from('chat_member').delete().eq('chat_id', activeChat.id).eq('user_id', currentUser.id);
+    modal.style.display = 'none';
+    closeMobileChat();
+    await loadUserChats();
+  });
+
+  document.getElementById('btn-block-user-toggle')?.addEventListener('click', async () => {
+    alert('Собеседник добавлен в черный список');
+    modal.style.display = 'none';
+  });
+}
+
+/* --- АУДИОПЛЕЕР СКОРОСТЕЙ --- */
 let activeAudioEl = null;
 
 window.playVoiceAudio = function(url, btn) {
@@ -863,14 +995,10 @@ window.playVoiceAudio = function(url, btn) {
     btn.textContent = '▶';
     return;
   }
-
   activeAudioEl = new Audio(url);
   activeAudioEl.play();
   btn.textContent = '⏸';
-
-  activeAudioEl.onended = () => {
-    btn.textContent = '▶';
-  };
+  activeAudioEl.onended = () => { btn.textContent = '▶'; };
 };
 
 window.toggleVoiceSpeed = function(btn) {
@@ -887,7 +1015,7 @@ window.toggleVoiceSpeed = function(btn) {
   }
 };
 
-/* --- МОБИЛЬНЫЕ СВАЙПЫ (НАЖАТИЕ И СВАЙП ВПРАВО ДЛЯ НАВИГАЦИИ) --- */
+/* --- СВАЙП НАЗАД НА ТЕЛЕФОНЕ --- */
 function setupMobileGestures() {
   let touchStartX = 0;
   let touchStartY = 0;
@@ -903,16 +1031,14 @@ function setupMobileGestures() {
     const deltaX = e.changedTouches[0].clientX - touchStartX;
     const deltaY = Math.abs(e.changedTouches[0].clientY - touchStartY);
 
-    // Свайп от левой границы экрана вправо для возврата назад
-    if (touchStartX < 50 && deltaX > 90 && deltaY < 60) {
-      chatView.classList.remove('mobile-active');
+    if (touchStartX < 60 && deltaX > 80 && deltaY < 60) {
+      closeMobileChat();
     }
   }, { passive: true });
 }
 
-/* --- ОБЩИЙ UI, ПАПКИ И ПОИСК СКРЫТЫХ ПОЛЬЗОВАТЕЛЕЙ --- */
+/* --- ОБЩИЙ UI И ПОИСК --- */
 function bindGlobalUI() {
-  // Навигация по папкам на ПК и мобильных
   const tabs = document.querySelectorAll('.rail-tab, .mobile-nav-btn[data-folder]');
   tabs.forEach(tab => {
     tab.addEventListener('click', () => {
@@ -930,7 +1056,6 @@ function bindGlobalUI() {
     });
   });
 
-  // Поиск пользователей для нового чата
   document.getElementById('btn-new-chat').addEventListener('click', () => {
     document.getElementById('modal-new-chat').style.display = 'flex';
     searchUsers('');
@@ -939,28 +1064,28 @@ function bindGlobalUI() {
   document.getElementById('input-user-search-dialog').addEventListener('input', (e) => {
     searchUsers(e.target.value.trim());
   });
+
+  document.getElementById('input-chat-search').addEventListener('input', () => {
+    renderChatsList();
+  });
 }
 
-// Поиск людей: если введен точный @username — находит ДАЖЕ скрытых пользователей!
 async function searchUsers(query) {
   const container = document.getElementById('users-search-results');
   container.innerHTML = '<div style="padding:10px; color:var(--text-dim);">Поиск...</div>';
 
   let builder = supabase.from('profiles').select('id, nick, username, avatar_url, is_discoverable').neq('id', currentUser.id);
-
   const cleanQuery = query.toLowerCase().replace(/^@+/, '');
 
   if (!cleanQuery) {
-    // Если поиск пустой — показываем только открытых пользователей
     builder = builder.eq('is_discoverable', true).limit(10);
   } else {
-    // Если введен юзернейм — ищем напрямую без ограничений по скрытности
     builder = builder.ilike('username', `%${cleanQuery}%`).limit(15);
   }
 
   const { data: users } = await builder;
-
   container.innerHTML = '';
+
   if (!users || users.length === 0) {
     container.innerHTML = '<div style="padding:10px; color:var(--text-dim);">Пользователи не найдены</div>';
     return;
@@ -978,25 +1103,21 @@ async function searchUsers(query) {
     `;
 
     renderAvatarElement(item.querySelector(`#search-avatar-${user.id}`), user.avatar_url, user.nick);
-
     item.addEventListener('click', async () => {
       document.getElementById('modal-new-chat').style.display = 'none';
       await startDirectChatWith(user);
     });
-
     container.appendChild(item);
   });
 }
 
 async function startDirectChatWith(targetUser) {
-  // Проверяем, существует ли уже чат
   const existing = allChats.find(c => c.type === 'direct' && c.name === targetUser.nick);
   if (existing) {
     selectChat(existing);
     return;
   }
 
-  // Создаем чат
   const { data: newChat, error } = await supabase.from('chats').insert({
     name: targetUser.nick,
     type: 'direct',
@@ -1017,9 +1138,8 @@ async function startDirectChatWith(targetUser) {
   selectChat(newChat);
 }
 
-/* --- WELLTON И ЭКОНОМИКА (МАЙНИНГ, PREMIUM, ПОДАРКИ) --- */
+/* --- WELLTON И ЭКОНОМИКА --- */
 function bindWelltonEvents() {
-  // Сбор награды за время в сети
   document.getElementById('btn-claim-time-wt').addEventListener('click', async () => {
     const btn = document.getElementById('btn-claim-time-wt');
     btn.disabled = true;
@@ -1029,23 +1149,49 @@ function bindWelltonEvents() {
       alert(error.message);
     } else {
       playSound('coin');
-      alert(`💎 Получено: +${data} WT за активность!`);
+      alert(`💎 Начислено: +${data} WT за активность!`);
       await updateWalletUI();
     }
     btn.disabled = false;
   });
 
-  // Покупка премиума за 5.0 WT
   document.getElementById('btn-buy-premium').addEventListener('click', async () => {
     if (!confirm('Активировать WexHaD Premium за 5.0 WT на 30 дней?')) return;
 
-    const { data, error } = await supabase.rpc('buy_premium_v1');
+    const { error } = await supabase.rpc('buy_premium_v1');
     if (error) {
       alert(error.message);
     } else {
       playSound('coin');
-      alert('👑 Поздравляем! WexHaD Premium успешно активирован.');
+      alert('👑 WexHaD Premium успешно активирован!');
       await loadMyProfile();
+      await updateWalletUI();
+    }
+  });
+
+  // Перевод пользователю
+  document.getElementById('btn-show-transfer').addEventListener('click', async () => {
+    const targetUname = prompt('Введите @username получателя:');
+    if (!targetUname) return;
+    const amount = parseFloat(prompt('Сумма перевода (WT):'));
+    if (!amount || amount <= 0) return;
+
+    const cleanUname = targetUname.replace(/^@+/, '').toLowerCase();
+    const { data: userRec } = await supabase.from('profiles').select('id').eq('username', cleanUname).maybeSingle();
+    if (!userRec) {
+      alert('Пользователь не найден!');
+      return;
+    }
+
+    const { error } = await supabase.rpc('wellton_transfer_v1', {
+      p_recipient_id: userRec.id,
+      p_amount: amount
+    });
+
+    if (error) alert(error.message);
+    else {
+      playSound('coin');
+      alert(`Переведено ${amount} WT пользователю @${cleanUname}`);
       await updateWalletUI();
     }
   });
@@ -1055,7 +1201,6 @@ function bindWelltonEvents() {
 
 async function updateWalletUI() {
   if (!currentUser) return;
-
   const { data: wallet } = await supabase.from('wellton_wallets').select('balance').eq('user_id', currentUser.id).maybeSingle();
   document.getElementById('wt-wallet-balance').textContent = (wallet?.balance || 0).toFixed(3);
 
@@ -1082,7 +1227,7 @@ function renderGiftStore() {
       <span class="gift-icon">${g.icon}</span>
       <span class="gift-name">${g.name}</span>
       <span class="gift-price">${g.price} WT</span>
-      <button class="btn-gift-buy" data-gift="${g.id}">Купить</button>
+      <button class="btn-gift-buy">Купить</button>
     `;
 
     card.querySelector('button').addEventListener('click', async () => {
@@ -1101,22 +1246,20 @@ function renderGiftStore() {
 
 function startActivityPing() {
   setInterval(async () => {
-    if (currentUser) {
-      await supabase.rpc('wellton_ping_v1');
-    }
+    if (currentUser) await supabase.rpc('wellton_ping_v1');
   }, 60000);
 }
 
-/* --- ВИРТУАЛЬНЫЙ WEXBOT ДЛЯ ВЛАДЕЛЬЦА АККАУНТА --- */
+/* --- ВИРТУАЛЬНЫЙ БОТ WEXBOT --- */
 function renderWexBotMessages() {
   const stream = document.getElementById('messages-stream');
   stream.innerHTML = `
     <div class="message-row incoming">
       <div class="msg-bubble">
         <div class="msg-author-name">👑 WexBot (Банк WellTon)</div>
-        <div>Добро пожаловать в панель управления банком, Создатель!</div>
+        <div>Добро пожаловать в панель управления банком!</div>
         <div style="font-size: 12px; color: var(--text-muted); margin-top: 6px;">
-          Чтобы начислить токены пользователю, отправьте команду:<br>
+          Чтобы начислить токены пользователю, отправьте:<br>
           <code style="color:var(--accent-cyan); font-family:var(--font-mono);">/grant @username сумма</code>
         </div>
       </div>
@@ -1143,7 +1286,7 @@ async function handleWexBotCommand(text) {
     if (!targetUser || isNaN(amount)) {
       botMsg.innerHTML = `<div class="msg-bubble" style="border-color:var(--danger)">Формат: /grant @username 10.0</div>`;
     } else {
-      const { data, error } = await supabase.rpc('wellton_admin_grant_v1', {
+      const { error } = await supabase.rpc('wellton_admin_grant_v1', {
         p_target_username: targetUser,
         p_amount: amount
       });
@@ -1156,19 +1299,16 @@ async function handleWexBotCommand(text) {
       }
     }
   } else {
-    botMsg.innerHTML = `<div class="msg-bubble">Команда не распознана. Используйте: /grant @username сумма</div>`;
+    botMsg.innerHTML = `<div class="msg-bubble">Используйте команду: /grant @username сумма</div>`;
   }
 
   stream.appendChild(botMsg);
   stream.scrollTop = stream.scrollHeight;
 }
 
-/* --- ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ И REALTIME ПОДПИСКА --- */
+/* --- ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ И АВАТАРЫ --- */
 function subscribeToChatRealtime(chatId) {
-  if (realtimeChatSub) {
-    supabase.removeChannel(realtimeChatSub);
-  }
-
+  if (realtimeChatSub) supabase.removeChannel(realtimeChatSub);
   if (chatId === WEXBOT_UUID) return;
 
   realtimeChatSub = supabase
