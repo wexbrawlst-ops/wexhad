@@ -262,7 +262,6 @@ async function loadProfile(authUser, newNick = "", newUsername = "") {
   subscribeToInvites();
   return true;
 }
-
 $("authBtn").onclick = async () => {
   const nick = $("authNick").value.trim();
   const username = $("authUser").value.trim().replace(/^@/, "");
@@ -623,1238 +622,839 @@ function renderMessages() {
 
   box.scrollTop = box.scrollHeight;
 }
+// ОТПРАВКА СООБЩЕНИЙ
+$("sendBtn").onclick = sendMessage;
 
-// ОТПРАВКА
-$("form").addEventListener("submit", e => {
-  e.preventDefault();
-  sendText();
+$("input").addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
 });
 
-$("sendBtn").addEventListener("click", e => {
-  e.preventDefault();
-  sendText();
-});
+async function sendMessage() {
+  if (!user || !currentChat) return;
 
-async function sendText() {
-  const text = $("input").value.trim();
-  if (!text || !currentChat || !user) return;
+  const input = $("input");
+  const text = input.value.trim();
+  if (!text) return;
 
-  $("sendBtn").disabled = true;
+  input.value = "";
 
-  const chatId = currentChat.id;
   const { error } = await supabase
     .from("messages")
     .insert({
-      chat_id: chatId,
+      chat_id: currentChat.id,
       sender_id: user.id,
       text
     });
 
-  $("sendBtn").disabled = false;
-
   if (error) {
-    console.error("SEND ERROR:", error);
-    toast("Ошибка отправки: " + error.message);
+    input.value = text;
+    toast("Не удалось отправить сообщение: " + error.message);
     return;
   }
 
-  $("input").value = "";
-  await loadMessages(chatId);
+  await loadMessages(currentChat.id);
 }
 
-// ФОТО И ГОЛОСОВЫЕ
-$("photoInput").onchange = e => {
-  const file = e.target.files[0];
-  if (file) toast("Отправка фото пока не подключена");
-  e.target.value = "";
-};
-
-$("voiceBtn").onclick = () => {
-  toast("Голосовые пока не подключены");
-};
-
-// МЕНЮ СООБЩЕНИЙ
-function openMsgMenu(msgId) {
-  if (!currentChat) return;
-  selectedMsg = { chatId: currentChat.id, msgId };
-  $("msgMenu").classList.remove("hidden");
-}
-
-$("msgMenu").addEventListener("click", e => {
-  if (e.target.id === "msgMenu") closeMsgMenu();
-});
-
-function closeMsgMenu() {
-  $("msgMenu").classList.add("hidden");
-  selectedMsg = null;
-}
-
-// РЕАКЦИИ
-document.querySelectorAll("#msgMenu .reactions button").forEach(b => {
-  b.onclick = async () => {
-    if (!selectedMsg) return;
-
-    const chat = chats.find(c => c.id === selectedMsg.chatId);
-    const msg = chat?.messages.find(m => m.id === selectedMsg.msgId);
-
-    if (!msg) return closeMsgMenu();
-
-    if (!msg.me) {
-      toast("Пока можно менять реакции только у своих сообщений");
-      return closeMsgMenu();
-    }
-
-    const reacts = [...(msg.reacts || [])];
-    const reaction = b.dataset.r;
-    const index = reacts.indexOf(reaction);
-
-    if (index >= 0) reacts.splice(index, 1);
-    else reacts.push(reaction);
-
-    const { error } = await supabase
-      .from("messages")
-      .update({ reacts })
-      .eq("id", msg.id)
-      .eq("sender_id", user.id);
-
-    if (error) toast("Ошибка реакции: " + error.message);
-    else await loadMessages(chat.id);
-
-    closeMsgMenu();
-  };
-});
-
-// ДЕЙСТВИЯ С СООБЩЕНИЕМ
-document.querySelectorAll("#msgMenu .actions-list button").forEach(b => {
-  b.onclick = async () => {
-    if (!selectedMsg) return;
-
-    const chat = chats.find(c => c.id === selectedMsg.chatId);
-    const msg = chat?.messages.find(m => m.id === selectedMsg.msgId);
-
-    if (!msg) return closeMsgMenu();
-
-    const action = b.dataset.a;
-
-    if (action === "copy") {
-      try {
-        await navigator.clipboard.writeText(msg.text || "");
-        toast("Скопировано");
-      } catch {
-        toast("Не удалось скопировать");
-      }
-      closeMsgMenu();
-
-    } else if (action === "delete") {
-      if (!msg.me) {
-        toast("Можно удалять только свои сообщения");
-        return closeMsgMenu();
-      }
-
-      const { error } = await supabase
-        .from("messages")
-        .delete()
-        .eq("id", msg.id)
-        .eq("sender_id", user.id);
-
-      if (error) toast("Ошибка удаления: " + error.message);
-      else {
-        await loadMessages(chat.id);
-        toast("Сообщение удалено");
-      }
-      closeMsgMenu();
-
-    } else if (action === "forward") {
-      openForward(msg);
-    }
-  };
-});
-
-// ПЕРЕСЫЛКА
-function openForward(msg) {
-  closeMsgMenu();
-  const list = $("forwardList");
-
-  list.replaceChildren(...chats.map(c => {
-    const item = document.createElement("div");
-    item.className = "list-item";
-    item.innerHTML = `
-      <div class="avatar">${esc(c.icon || initials(chatDisplayName(c)))}</div>
-      <div class="name">${esc(chatDisplayName(c))}</div>`;
-
-    item.onclick = async () => {
-      const { error } = await supabase
-        .from("messages")
-        .insert({
-          chat_id: c.id,
-          sender_id: user.id,
-          text: msg.text || "",
-          forward_from: chatDisplayName(currentChat)
-        });
-
-      if (error) {
-        toast("Ошибка пересылки: " + error.message);
-      } else {
-        toast("Переслано в " + chatDisplayName(c));
-        await loadMessages(c.id);
-      }
-
-      $("forwardModal").classList.add("hidden");
-    };
-
-    return item;
-  }));
-
-  $("forwardModal").classList.remove("hidden");
-}
-
-$("closeForward").onclick = () => {
-  $("forwardModal").classList.add("hidden");
-};
-
-// НОВЫЙ ЧАТ
-$("newChatBtn").onclick = () => $("newModal").classList.remove("hidden");
-$("closeNew").onclick = () => $("newModal").classList.add("hidden");
-
-// ПОЛУЧЕНИЕ ID АВТОРИЗОВАННОГО ПОЛЬЗОВАТЕЛЯ
-async function getCurrentUserId() {
-  const { data, error } = await supabase.auth.getUser();
-
-  if (error) {
-    console.error("AUTH USER ERROR:", error);
-    toast("Ошибка авторизации: " + error.message);
-    return null;
-  }
-
-  if (!data.user) {
-    toast("Ты не авторизован. Войди в аккаунт заново.");
-    return null;
-  }
-
-  user = {
-    ...user,
-    id: data.user.id,
-    mail: data.user.email
-  };
-
-  return data.user.id;
-}
-
-// СОЗДАНИЕ ЛИЧНОГО ЧАТА
-async function createPersonalChat(username) {
-  if (!user) return toast("Сначала войди в аккаунт");
-
-  const currentUserId = await getCurrentUserId();
-  if (!currentUserId) return;
-
-  username = username.trim().replace(/^@/, "").toLowerCase();
-  if (!username) return;
-
-  if (username === (user.username || "").toLowerCase()) {
-    return toast("Нельзя создать чат с самим собой");
-  }
-
-  const { data: profile, error: profileError } = await supabase
-    .from("profiles")
-    .select("id, username, nick")
-    .ilike("username", username)
-    .maybeSingle();
-
-  if (profileError) {
-    console.error(profileError);
-    return toast("Ошибка поиска: " + profileError.message);
-  }
-
-  if (!profile) return toast("Пользователь не найден");
-
-  const { data: myMemberships, error: myError } = await supabase
-    .from("chat_member")
-    .select("chat_id")
-    .eq("user_id", currentUserId);
-
-  if (myError) {
-    console.error(myError);
-    return toast("Ошибка поиска чатов: " + myError.message);
-  }
-
-  const myIds = (myMemberships || []).map(m => m.chat_id);
-
-  if (myIds.length) {
-    const { data: shared, error: sharedError } = await supabase
-      .from("chat_member")
-      .select("chat_id")
-      .eq("user_id", profile.id)
-      .in("chat_id", myIds);
-
-    if (sharedError) {
-      console.error(sharedError);
-      return toast("Ошибка проверки чатов: " + sharedError.message);
-    }
-
-    for (const row of shared || []) {
-      const existing = chats.find(c => c.id === row.chat_id && c.type === "chat");
-      if (existing) {
-        $("newModal").classList.add("hidden");
-        return openChat(existing.id);
-      }
-    }
-  }
-
-  const { data: newChat, error: chatError } = await supabase
-    .from("chats")
-    .insert({
-      type: "chat",
-      name: profile.nick || profile.username,
-      icon: "💬",
-      created_by: currentUserId
-    })
-    .select()
-    .single();
-
-  if (chatError) {
-    console.error("CREATE CHAT ERROR:", chatError);
-    return toast("Ошибка создания чата: " + chatError.message);
-  }
-
-  const { error: selfError } = await supabase
-    .from("chat_member")
-    .insert({
-      user_id: currentUserId,
-      chat_id: newChat.id
-    });
-
-  if (selfError) {
-    console.error(selfError);
-    return toast("Ошибка добавления себя: " + selfError.message);
-  }
-
-  const { error: otherError } = await supabase
-    .from("chat_member")
-    .insert({
-      user_id: profile.id,
-      chat_id: newChat.id
-    });
-
-  if (otherError) {
-    console.error(otherError);
-    return toast("Ошибка добавления собеседника: " + otherError.message);
-  }
-
-  $("newModal").classList.add("hidden");
-  await loadChats();
-  toast("Личный чат создан!");
-  await openChat(newChat.id);
-}
-
-// СОЗДАНИЕ ГРУПП И КАНАЛОВ
-async function createGroupOrChannel(type, name) {
-  if (!user) return toast("Сначала войди в аккаунт");
-
-  const currentUserId = await getCurrentUserId();
-  if (!currentUserId) return;
-
-  const icon = type === "group" ? "👥" : "📣";
-
-  const { data: newChat, error } = await supabase
-    .from("chats")
-    .insert({
-      type,
-      name,
-      icon,
-      created_by: currentUserId
-    })
-    .select()
-    .single();
-
-  if (error) {
-    console.error("CREATE GROUP ERROR:", error);
-    return toast("Ошибка создания: " + error.message);
-  }
-
-  const { error: memberError } = await supabase
-    .from("chat_member")
-    .insert({
-      user_id: currentUserId,
-      chat_id: newChat.id
-    });
-
-  if (memberError) {
-    console.error(memberError);
-    return toast("Ошибка добавления создателя: " + memberError.message);
-  }
-
-  $("newModal").classList.add("hidden");
-  await loadChats();
-  toast("Чат создан!");
-  await openChat(newChat.id);
-}
-
-document.querySelectorAll("#newModal [data-type]").forEach(b => {
-  b.onclick = async () => {
-    const type = b.dataset.type;
-
-    if (type === "chat") {
-      const name = prompt("Введите username собеседника без @");
-      if (name) await createPersonalChat(name);
-      return;
-    }
-
-    const label = type === "group" ? "Название группы" : "Название канала";
-    const name = prompt(label);
-
-    if (name?.trim()) await createGroupOrChannel(type, name.trim());
-  };
-});
-
-// ПОИСК
-$("searchBtn").onclick = async () => {
-  const q = prompt("Введите имя чата или @username");
-  if (!q) return;
-
-  const query = q.trim().replace(/^@/, "").toLowerCase();
-
-  const found = chats.find(c =>
-    chatDisplayName(c).toLowerCase().includes(query)
-  );
-
-  if (found) openChat(found.id);
-  else toast("Чат не найден. Нажми +, чтобы создать новый.");
-};
-
-// МОДАЛЬНОЕ ОКНО ПРОФИЛЯ
-function createProfileModal() {
-  let modal = $("otherProfileModal");
-  if (modal) return modal;
-
-  modal = document.createElement("div");
-  modal.id = "otherProfileModal";
-  modal.className = "modal hidden";
-
-  modal.innerHTML = `
-    <div class="glass" style="
-      max-width:340px;width:90%;margin:12vh auto;
-      padding:24px;text-align:center;border-radius:20px">
-      <button id="closeOtherProfile" style="float:right">✕</button>
-      <div id="otherProfileAvatar" class="avatar"
-        style="width:90px;height:90px;margin:20px auto;font-size:32px"></div>
-      <h2 id="otherProfileNick">Пользователь</h2>
-      <p id="otherProfileUsername" class="muted"></p>
-      <p id="otherProfileDate" class="muted"></p>
-    </div>`;
-
-  document.body.appendChild(modal);
-  modal.addEventListener("click", e => {
-    if (e.target === modal || e.target.id === "closeOtherProfile") {
-      modal.classList.add("hidden");
-    }
-  });
-
-  return modal;
-}
-
-async function openProfileById(profileId) {
-  const { data: profile, error } = await supabase
-    .from("profiles")
-    .select("id,nick,username,avatar_url,created_at")
-    .eq("id", profileId)
-    .maybeSingle();
-
-  if (error) {
-    console.error(error);
-    return toast("Ошибка загрузки профиля: " + error.message);
-  }
-
-  if (!profile) return toast("Профиль не найден");
-
-  createProfileModal();
-
-  $("otherProfileNick").textContent = profile.nick || "Пользователь";
-  $("otherProfileUsername").textContent = profile.username
-    ? "@" + profile.username
-    : "Юзернейм не указан";
-  $("otherProfileDate").textContent =
-    "Регистрация: " + fmtDate(profile.created_at);
-
-  const avatar = $("otherProfileAvatar");
-  avatar.style.backgroundImage = profile.avatar_url
-    ? `url("${profile.avatar_url}")`
-    : "";
-  avatar.style.backgroundSize = "cover";
-  avatar.style.backgroundPosition = "center";
-  avatar.textContent = profile.avatar_url ? "" : initials(profile.nick);
-
-  $("otherProfileModal").classList.remove("hidden");
-}
-
-async function openOtherProfile() {
-  if (!currentChat || !user) return;
-
-  if (currentChat.type !== "chat") {
-    return openChatInfo();
-  }
-
-  const { data: members, error } = await supabase
-    .from("chat_member")
-    .select("user_id")
-    .eq("chat_id", currentChat.id);
-
-  if (error) {
-    console.error(error);
-    return toast("Не удалось загрузить участников: " + error.message);
-  }
-
-  const other = (members || []).find(m => m.user_id !== user.id);
-
-  if (!other) {
-    return toast("В этом чате пока нет другого участника");
-  }
-
-  await openProfileById(other.user_id);
-}
-
-$("chatName").style.cursor = "pointer";
-$("chatAvatar").style.cursor = "pointer";
-$("chatName").onclick = openOtherProfile;
-$("chatAvatar").onclick = openOtherProfile;
-
-// МЕНЮ ЧАТА И ИНФОРМАЦИЯ
-function createChatInfoModal() {
-  let modal = $("chatInfoModal");
-  if (modal) return modal;
-
-  modal = document.createElement("div");
-  modal.id = "chatInfoModal";
-  modal.className = "modal hidden";
-
-  modal.innerHTML = `
-    <div class="glass" style="
-      max-width:390px;width:92%;max-height:80vh;overflow:auto;
-      margin:7vh auto;padding:20px;border-radius:20px">
-      <div style="display:flex;justify-content:space-between;align-items:center">
-        <h2 style="margin:0">Информация о чате</h2>
-        <button id="closeChatInfo" class="icon-btn">✕</button>
-      </div>
-      <div id="chatInfoContent" style="margin-top:16px"></div>
-    </div>`;
-
-  document.body.appendChild(modal);
-
-  modal.addEventListener("click", e => {
-    if (e.target === modal || e.target.id === "closeChatInfo") {
-      modal.classList.add("hidden");
-    }
-  });
-
-  return modal;
-}
-
-async function openChatInfo() {
-  if (!currentChat || !user) return;
-
-  createChatInfoModal();
-
-  const content = $("chatInfoContent");
-  const owner = currentChat.created_by === user.id;
-  const isPersonal = currentChat.type === "chat";
-
-  content.innerHTML = `
-    <div style="text-align:center">
-      <div class="avatar" style="margin:auto;width:64px;height:64px">
-        ${esc(currentChat.icon || initials(chatDisplayName(currentChat)))}
-      </div>
-      <h3>${esc(chatDisplayName(currentChat))}</h3>
-      <p class="muted">${isPersonal ? "Личный чат" : currentChat.type === "group" ? "Группа" : "Канал"}</p>
-    </div>
-    <div style="display:grid;gap:10px;margin-top:18px">
-      <button id="showChatMembers" class="action-btn">👥 Участники</button>
-      ${owner && !isPersonal ? `<button id="renameChatBtn" class="action-btn">✏️ Изменить название</button>` : ""}
-      ${owner && !isPersonal ? `<button id="inviteChatBtn" class="action-btn">➕ Пригласить пользователя</button>` : ""}
-      ${owner && !isPersonal ? `<button id="manageInvitesBtn" class="action-btn">📨 Приглашения</button>` : ""}
-    </div>`;
-
-  $("chatInfoModal").classList.remove("hidden");
-
-  $("showChatMembers").onclick = () => showChatMembers();
-
-  if (owner && !isPersonal) {
-    $("renameChatBtn").onclick = renameCurrentChat;
-    $("inviteChatBtn").onclick = inviteToCurrentChat;
-    $("manageInvitesBtn").onclick = showOwnerInvites;
-  }
-}
-
-$("chatMenuBtn").onclick = openChatInfo;
-
-// УЧАСТНИКИ ЧАТА
-async function showChatMembers() {
-  if (!currentChat) return;
-
-  const { data: members, error } = await supabase
-    .from("chat_member")
-    .select("user_id,joined_at")
-    .eq("chat_id", currentChat.id);
-
-  if (error) {
-    console.error(error);
-    return toast("Ошибка загрузки участников: " + error.message);
-  }
-
-  const ids = [...new Set((members || []).map(m => m.user_id))];
-
-  let profiles = [];
-  if (ids.length) {
-    const result = await supabase
-      .from("profiles")
-      .select("id,nick,username,avatar_url,created_at")
-      .in("id", ids);
-
-    if (result.error) {
-      console.error(result.error);
-      return toast("Ошибка загрузки профилей: " + result.error.message);
-    }
-
-    profiles = result.data || [];
-  }
-
-  const map = new Map(profiles.map(p => [p.id, p]));
-  const content = $("chatInfoContent");
-
-  content.innerHTML = `
-    <h3>Участники (${members.length})</h3>
-    <div id="membersList" style="display:grid;gap:10px"></div>
-    <button id="backChatInfo" class="action-btn" style="margin-top:15px">← Назад</button>`;
-
-  const list = $("membersList");
-
-  list.replaceChildren(...members.map(m => {
-    const p = map.get(m.user_id) || {};
-    const item = document.createElement("div");
-
-    item.className = "list-item";
-    item.style.cursor = "pointer";
-    item.innerHTML = `
-      <div class="avatar">${esc(initials(p.nick || p.username || "U"))}</div>
-      <div style="flex:1;min-width:0">
-        <div class="name">${esc(p.nick || "Пользователь")}</div>
-        <div class="last">${p.username ? "@" + esc(p.username) : ""}</div>
-      </div>
-      ${m.user_id === currentChat.created_by ? "<span>👑</span>" : ""}`;
-
-    item.onclick = () => openProfileById(m.user_id);
-    return item;
-  }));
-
-  $("backChatInfo").onclick = openChatInfo;
-}
-
-async function renameCurrentChat() {
-  if (!currentChat || currentChat.created_by !== user.id) {
-    return toast("Только владелец может менять название");
-  }
-
-  const name = prompt("Новое название чата", currentChat.name);
-  if (!name?.trim()) return;
-
-  const { error } = await supabase.rpc("rename_chat", {
-    p_chat_id: currentChat.id,
-    p_new_name: name.trim()
-  });
-
-  if (error) {
-    console.error(error);
-    return toast("Ошибка переименования: " + error.message);
-  }
-
-  currentChat.name = name.trim();
-  await loadChats();
-
-  if (currentChat) {
-    $("chatName").textContent = chatDisplayName(currentChat);
-  }
-
-  toast("Название изменено");
-  openChatInfo();
-}
-
-// ПРИГЛАШЕНИЯ
-async function inviteToCurrentChat() {
-  if (!currentChat || currentChat.created_by !== user.id) {
-    return toast("Приглашать может только владелец");
-  }
-
-  const username = prompt("Введите username пользователя без @");
-  if (!username?.trim()) return;
-
-  const { data, error } = await supabase.rpc("create_chat_invite", {
-    p_chat_id: currentChat.id,
-    p_username: username.trim().replace(/^@/, "")
-  });
-
-  if (error) {
-    console.error(error);
-    return toast("Ошибка приглашения: " + error.message);
-  }
-
-  toast("Приглашение отправлено!");
-  openChatInfo();
-  return data;
-}
-
-// ЗАГРУЗКА МОИХ ПРИГЛАШЕНИЙ
-async function loadInvites() {
-  if (!user) return;
-
-  const { data, error } = await supabase
-    .from("chat_invites")
-    .select("id,chat_id,invited_by,invited_user_id,status,created_at")
-    .eq("invited_user_id", user.id)
-    .eq("status", "pending")
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    console.error("INVITES ERROR:", error);
-    toast("Ошибка загрузки приглашений: " + error.message);
-    return;
-  }
-
-  const invites = data || [];
-  const chatIds = [...new Set(invites.map(i => i.chat_id))];
-  const ownerIds = [...new Set(invites.map(i => i.invited_by))];
-
-  let chatRows = [];
-  let ownerRows = [];
-
-  if (chatIds.length) {
-    const result = await supabase
-      .from("chats")
-      .select("id,name,type,icon,created_by")
-      .in("id", chatIds);
-
-    if (!result.error) chatRows = result.data || [];
-  }
-
-  if (ownerIds.length) {
-    const result = await supabase
-      .from("profiles")
-      .select("id,nick,username")
-      .in("id", ownerIds);
-
-    if (!result.error) ownerRows = result.data || [];
-  }
-
-  const chatMap = new Map(chatRows.map(c => [c.id, c]));
-  const ownerMap = new Map(ownerRows.map(p => [p.id, p]));
-
-  pendingInvites = invites.map(i => ({
-    ...i,
-    chat: chatMap.get(i.chat_id),
-    owner: ownerMap.get(i.invited_by)
-  })).filter(i => i.chat);
-
-  renderChats();
-}
-
-// ВНУТРЕННИЙ БОТ WEXHAD
-function openInvitesModal() {
-  let modal = $("invitesModal");
-
-  if (!modal) {
-    modal = document.createElement("div");
-    modal.id = "invitesModal";
-    modal.className = "modal hidden";
-
-    modal.innerHTML = `
-      <div class="glass" style="
-        max-width:390px;width:92%;max-height:80vh;overflow:auto;
-        margin:7vh auto;padding:20px;border-radius:20px">
-        <div style="display:flex;justify-content:space-between;align-items:center">
-          <h2 style="margin:0">🤖 WexHaD</h2>
-          <button id="closeInvites" class="icon-btn">✕</button>
-        </div>
-        <p class="muted">Системные уведомления и приглашения</p>
-        <div id="invitesList" style="display:grid;gap:12px"></div>
-      </div>`;
-
-    document.body.appendChild(modal);
-
-    modal.addEventListener("click", e => {
-      if (e.target === modal || e.target.id === "closeInvites") {
-        modal.classList.add("hidden");
-      }
-    });
-  }
-
-  renderInvites();
-  modal.classList.remove("hidden");
-}
-
-function renderInvites() {
-  const list = $("invitesList");
-  if (!list) return;
-
-  if (!pendingInvites.length) {
-    list.innerHTML = `
-      <div style="text-align:center;padding:25px">
-        <div style="font-size:36px">📭</div>
-        <p>Новых приглашений нет</p>
-      </div>`;
-    return;
-  }
-
-  list.replaceChildren(...pendingInvites.map(invite => {
-    const item = document.createElement("div");
-    item.style.padding = "14px";
-    item.style.borderRadius = "14px";
-    item.style.background = "rgba(255,255,255,.07)";
-
-    const ownerName =
-      invite.owner?.nick ||
-      invite.owner?.username ||
-      "Пользователь";
-
-    item.innerHTML = `
-      <div style="font-weight:bold">🤖 WexHaD</div>
-      <p>
-        ${esc(ownerName)} приглашает вас
-        в ${invite.chat.type === "channel" ? "канал" : "группу"}
-        <b>${esc(invite.chat.name)}</b>.
-      </p>
-      <div style="display:flex;gap:8px">
-        <button class="acceptInvite action-btn">Принять</button>
-        <button class="declineInvite action-btn">Отклонить</button>
-      </div>`;
-
-    item.querySelector(".acceptInvite").onclick = () =>
-      answerInvite(invite.id, true);
-
-    item.querySelector(".declineInvite").onclick = () =>
-      answerInvite(invite.id, false);
-
-    return item;
-  }));
-}
-
-async function answerInvite(inviteId, accept) {
-  const functionName = accept
-    ? "accept_chat_invite"
-    : "decline_chat_invite";
-
-  const { error } = await supabase.rpc(functionName, {
-    p_invite_id: inviteId
-  });
-
-  if (error) {
-    console.error(error);
-    return toast("Ошибка обработки приглашения: " + error.message);
-  }
-
-  toast(accept ? "Вы вступили в чат!" : "Приглашение отклонено");
-
-  await loadInvites();
-  await loadChats();
-  renderInvites();
-}
-
-// ПРИГЛАШЕНИЯ ВЛАДЕЛЬЦА
-async function showOwnerInvites() {
-  if (!currentChat || currentChat.created_by !== user.id) return;
-
-  const { data, error } = await supabase
-    .from("chat_invites")
-    .select("id,invited_user_id,status,created_at")
-    .eq("chat_id", currentChat.id)
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    console.error(error);
-    return toast("Ошибка загрузки приглашений: " + error.message);
-  }
-
-  const rows = data || [];
-  const ids = [...new Set(rows.map(r => r.invited_user_id))];
-
-  let profiles = [];
-
-  if (ids.length) {
-    const result = await supabase
-      .from("profiles")
-      .select("id,nick,username")
-      .in("id", ids);
-
-    if (!result.error) profiles = result.data || [];
-  }
-
-  const map = new Map(profiles.map(p => [p.id, p]));
-  const content = $("chatInfoContent");
-
-  content.innerHTML = `
-    <h3>Приглашения</h3>
-    <div id="ownerInvitesList" style="display:grid;gap:10px"></div>
-    <button id="backOwnerInvites" class="action-btn" style="margin-top:15px">← Назад</button>`;
-
-  const list = $("ownerInvitesList");
-
-  if (!rows.length) {
-    list.textContent = "Приглашений пока нет";
-  } else {
-    list.replaceChildren(...rows.map(r => {
-      const p = map.get(r.invited_user_id) || {};
-      const item = document.createElement("div");
-
-      item.style.padding = "12px";
-      item.style.borderRadius = "12px";
-      item.style.background = "rgba(255,255,255,.07)";
-
-      const statusText = {
-        pending: "Ожидает ответа",
-        accepted: "Принято",
-        declined: "Отклонено",
-        cancelled: "Отменено"
-      }[r.status] || r.status;
-
-      item.innerHTML = `
-        <b>${esc(p.nick || "Пользователь")}</b>
-        <div class="muted">${p.username ? "@" + esc(p.username) : ""}</div>
-        <div>${esc(statusText)}</div>
-        ${r.status === "pending" ? `<button class="cancelInvite action-btn">Отменить</button>` : ""}`;
-
-      const cancel = item.querySelector(".cancelInvite");
-
-      if (cancel) {
-        cancel.onclick = async () => {
-          const { error } = await supabase.rpc("cancel_chat_invite", {
-            p_invite_id: r.id
-          });
-
-          if (error) {
-            console.error(error);
-            return toast("Ошибка отмены: " + error.message);
-          }
-
-          toast("Приглашение отменено");
-          showOwnerInvites();
-        };
-      }
-
-      return item;
-    }));
-  }
-
-  $("backOwnerInvites").onclick = openChatInfo;
-}
-
-// REALTIME ПРИГЛАШЕНИЙ
-function subscribeToInvites() {
-  if (!user) return;
-
-  if (inviteChannel) {
-    supabase.removeChannel(inviteChannel);
-    inviteChannel = null;
-  }
-
-  inviteChannel = supabase
-    .channel("invites-" + user.id)
-    .on("postgres_changes", {
-      event: "*",
-      schema: "public",
-      table: "chat_invites",
-      filter: "invited_user_id=eq." + user.id
-    }, async payload => {
-      await loadInvites();
-
-      if (payload.eventType === "INSERT") {
-        notify("WexHaD", "У вас новое приглашение!");
-        toast("🤖 WexHaD: новое приглашение!");
-      }
-    })
-    .subscribe(status => {
-      if (status === "CHANNEL_ERROR") {
-        console.warn("Realtime приглашений недоступен");
-      }
-    });
-}
-
-// ПАПКИ
-function renderFolders() {
-  const icons = themedIcons[settings.theme] || themedIcons.midnight;
-
-  $("folderList").replaceChildren(...folders.map((f, i) => {
-    if (!f.customIcon) f.icon = icons[i % icons.length];
-
-    const item = document.createElement("div");
-    item.className = "list-item";
-    item.innerHTML = `
-      <div class="avatar">${esc(f.icon || "📁")}</div>
-      <div class="name">${esc(f.name)}</div>
-      <button class="icon-btn">🎨</button>
-      <button class="icon-btn">✕</button>`;
-
-    const [editBtn, delBtn] = item.querySelectorAll(".icon-btn");
-
-    editBtn.onclick = e => {
-      e.stopPropagation();
-      openIconPicker(f);
-    };
-
-    delBtn.onclick = e => {
-      e.stopPropagation();
-      if (confirm("Удалить папку?")) {
-        folders = folders.filter(x => x.id !== f.id);
-        save();
-        renderFolders();
-      }
-    };
-
-    return item;
-  }));
-}
-
-$("newFolderBtn").onclick = () => {
-  const name = prompt("Название папки");
-  if (!name) return;
-
-  folders.push({
-    id: Date.now(),
-    name,
-    icon: "📁",
-    customIcon: false
-  });
-
-  save();
-  renderFolders();
-};
-
-function openIconPicker(folder) {
-  const icons = [
-    ...(themedIcons[settings.theme] || []),
-    "📁", "📂", "📌", "🔖", "🏷", "💼", "🗂", "📒"
-  ];
-
-  $("iconsGrid").replaceChildren(...icons.map(ic => {
-    const b = document.createElement("button");
-    b.textContent = ic;
-    b.onclick = () => {
-      folder.icon = ic;
-      folder.customIcon = true;
-      save();
-      renderFolders();
-      $("iconModal").classList.add("hidden");
-    };
-    return b;
-  }));
-
-  $("iconModal").classList.remove("hidden");
-}
-
-$("closeIconModal").onclick = () => $("iconModal").classList.add("hidden");
-
-// МОЙ ПРОФИЛЬ
-function renderProfile() {
-  $("profileNick").value = user?.nick || "";
-  $("profileUser").value = user?.username ? "@" + user.username : "";
-  $("profileMail").value = user?.mail || "";
-
-  const av = $("profileAvatar");
-  av.style.backgroundImage = user?.avatar ? `url("${user.avatar}")` : "";
-  av.style.backgroundSize = "cover";
-  av.style.backgroundPosition = "center";
-  av.textContent = user?.avatar ? "" : initials(user?.nick);
-
-  let dateElement = $("profileCreatedAt");
-
-  if (!dateElement) {
-    dateElement = document.createElement("p");
-    dateElement.id = "profileCreatedAt";
-    dateElement.className = "muted";
-    $("profileMail").insertAdjacentElement("afterend", dateElement);
-  }
-
-  dateElement.textContent =
-    "Дата регистрации: " + fmtDate(user?.createdAt);
-}
-
-$("profileNick").onchange = async e => {
-  if (!user) return;
-
-  const nick = e.target.value.trim();
-  if (!nick) return;
-
-  const { error } = await supabase
-    .from("profiles")
-    .update({ nick })
-    .eq("id", user.id);
-
-  if (error) return toast("Не удалось изменить имя: " + error.message);
-
-  user.nick = nick;
-  save();
-  toast("Имя сохранено");
-};
-
-$("profileUser").onchange = async e => {
-  if (!user) return;
-
-  const username = e.target.value.trim().replace(/^@/, "");
-
-  if (!/^[a-zA-Z0-9_]{3,20}$/.test(username)) {
-    toast("Неверный username");
-    renderProfile();
-    return;
-  }
-
-  const { error } = await supabase
-    .from("profiles")
-    .update({ username })
-    .eq("id", user.id);
-
-  if (error) {
-    toast("Не удалось изменить username: " + error.message);
-    renderProfile();
-    return;
-  }
-
-  user.username = username;
-  save();
-  renderProfile();
-  toast("Username сохранён");
-};
-
-$("profileMail").onchange = () => {
-  toast("Почту можно изменить в настройках аккаунта Supabase");
-  renderProfile();
-};
-
-// ЗАГРУЗКА АВАТАРКИ В SUPABASE STORAGE
-$("avatarInput").onchange = async e => {
-  const file = e.target.files[0];
-  if (!file || !user) return;
+// ОТПРАВКА ФОТО
+$("photoInput").onchange = async e => {
+  const file = e.target.files?.[0];
+  if (!file || !user || !currentChat) return;
 
   if (!file.type.startsWith("image/")) {
-    toast("Выбери изображение");
+    toast("Выберите изображение");
     e.target.value = "";
     return;
   }
 
-  if (file.size > 2 * 1024 * 1024) {
-    toast("Аватар должен быть меньше 2 МБ");
+  if (file.size > 5 * 1024 * 1024) {
+    toast("Максимальный размер фото — 5 МБ");
     e.target.value = "";
     return;
   }
 
-  toast("Загружаю аватарку...");
+  toast("Загрузка фото...");
 
-  const ext = (file.name.split(".").pop() || "jpg").toLowerCase();
-  const path = user.id + "/" + Date.now() + "." + ext;
+  const path = `${user.id}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
 
-  const { error: uploadError } = await supabase.storage
-    .from("avatars")
-    .upload(path, file, {
-      upsert: true,
-      contentType: file.type
-    });
+  const { data: uploaded, error: uploadError } = await supabase
+    .storage
+    .from("chat-media")
+    .upload(path, file);
 
   if (uploadError) {
     console.error(uploadError);
-    toast("Ошибка загрузки аватара: " + uploadError.message);
+    toast("Ошибка загрузки. Проверьте Storage и его политики.");
     e.target.value = "";
     return;
   }
 
-  const { data } = supabase.storage.from("avatars").getPublicUrl(path);
-  const avatarUrl = data.publicUrl;
+  const { data: urlData } = supabase
+    .storage
+    .from("chat-media")
+    .getPublicUrl(uploaded.path);
 
-  const { error: updateError } = await supabase
-    .from("profiles")
-    .update({ avatar_url: avatarUrl })
-    .eq("id", user.id);
-
-  if (updateError) {
-    console.error(updateError);
-    toast("Аватар загружен, но профиль не обновлён: " + updateError.message);
-    e.target.value = "";
-    return;
-  }
-
-  user.avatar = avatarUrl;
-  save();
-  renderProfile();
-  toast("Аватарка сохранена и видна другим!");
-  e.target.value = "";
-};
-
-// НАСТРОЙКИ
-$("fontSize").oninput = e => {
-  settings.fontSize = +e.target.value;
-  $("fontSizeVal").textContent = settings.fontSize;
-  document.body.style.setProperty("--fs", settings.fontSize + "px");
-  save();
-};
-
-$("notifToggle").onchange = async e => {
-  if (e.target.checked) {
-    if (!("Notification" in window)) {
-      toast("Браузер не поддерживает уведомления");
-      e.target.checked = false;
-      return;
-    }
-
-    const permission = await Notification.requestPermission();
-
-    if (permission !== "granted") {
-      toast("Разрешение отклонено");
-      e.target.checked = false;
-      return;
-    }
-  }
-
-  settings.notif = e.target.checked;
-  save();
-};
-
-function notify(title, body) {
-  if (!settings.notif || !("Notification" in window)) return;
-  if (Notification.permission === "granted") {
-    try { new Notification(title, { body }); } catch {}
-  }
-}
-
-$("wallpaperInput").onchange = e => {
-  fileToDataURL(e.target.files[0], url => {
-    settings.wallpaper = url;
-    save();
-    applyWallpaper(url);
-  });
-};
-
-$("resetWallpaper").onclick = () => {
-  settings.wallpaper = null;
-  save();
-  applyWallpaper(null);
-};
-
-// ЗАПУСК
-function renderAll() {
-  renderChats();
-  renderFolders();
-  renderProfile();
-  renderThemes();
-}
-
-async function startApp() {
-  showAuth();
-  setAuthMode("register");
-
-  const { data, error } = await supabase.auth.getSession();
+  const { error } = await supabase
+    .from("messages")
+    .insert({
+      chat_id: currentChat.id,
+      sender_id: user.id,
+      photo_url: urlData.publicUrl,
+      text: ""
+    });
 
   if (error) {
     console.error(error);
-    return toast("Ошибка подключения: " + error.message);
+    toast("Фото загружено, но сообщение не отправлено: " + error.message);
+  } else {
+    await loadMessages(currentChat.id);
   }
 
-  if (!data.session?.user) return;
+  e.target.value = "";
+};
 
-  const ok = await loadProfile(data.session.user);
-  if (!ok) await supabase.auth.signOut();
+// ГОЛОСОВЫЕ СООБЩЕНИЯ
+let mediaRecorder = null;
+let audioChunks = [];
+let recordingStream = null;
+
+$("voiceBtn").onclick = async () => {
+  if (!user || !currentChat) return;
+
+  if (mediaRecorder?.state === "recording") {
+    mediaRecorder.stop();
+    $("voiceBtn").textContent = "🎙";
+    return;
+  }
+
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+    return toast("Запись голоса не поддерживается этим браузером");
+  }
+
+  try {
+    recordingStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    audioChunks = [];
+
+    mediaRecorder = new MediaRecorder(recordingStream);
+
+    mediaRecorder.ondataavailable = e => {
+      if (e.data.size) audioChunks.push(e.data);
+    };
+
+    mediaRecorder.onstop = async () => {
+      const blob = new Blob(audioChunks, {
+        type: mediaRecorder.mimeType || "audio/webm"
+      });
+
+      recordingStream?.getTracks().forEach(track => track.stop());
+      recordingStream = null;
+
+      if (!blob.size) return toast("Запись пустая");
+
+      const path = `${user.id}/${Date.now()}.webm`;
+
+      const { data, error: uploadError } = await supabase
+        .storage
+        .from("chat-media")
+        .upload(path, blob, { contentType: blob.type });
+
+      if (uploadError) {
+        console.error(uploadError);
+        return toast("Не удалось загрузить аудио");
+      }
+
+      const { data: urlData } = supabase
+        .storage
+        .from("chat-media")
+        .getPublicUrl(data.path);
+
+      const { error } = await supabase
+        .from("messages")
+        .insert({
+          chat_id: currentChat.id,
+          sender_id: user.id,
+          audio_url: urlData.publicUrl,
+          text: ""
+        });
+
+      if (error) {
+        toast("Ошибка отправки аудио: " + error.message);
+      } else {
+        await loadMessages(currentChat.id);
+      }
+    };
+
+    mediaRecorder.start();
+    $("voiceBtn").textContent = "⏹";
+    toast("Идёт запись. Нажмите ещё раз для остановки.");
+
+  } catch (err) {
+    console.error(err);
+    toast("Нет доступа к микрофону");
+  }
+};
+
+// МЕНЮ СООБЩЕНИЯ
+function openMsgMenu(id) {
+  const message = currentChat?.messages.find(m => String(m.id) === String(id));
+  if (!message) return;
+
+  const menu = $("msgMenu");
+  if (!menu) return;
+
+  menu.innerHTML = `
+    <button data-action="copy">📋 Копировать</button>
+    <button data-action="forward">↗ Переслать</button>
+    <button data-action="react">❤️ Реакция</button>
+    ${message.me ? `<button data-action="delete">🗑 Удалить</button>` : ""}
+  `;
+
+  menu.classList.remove("hidden");
+
+  menu.querySelectorAll("button").forEach(btn => {
+    btn.onclick = async () => {
+      const action = btn.dataset.action;
+      menu.classList.add("hidden");
+
+      if (action === "copy") {
+        try {
+          await navigator.clipboard.writeText(message.text || "");
+          toast("Скопировано");
+        } catch {
+          toast("Не удалось скопировать");
+        }
+      }
+
+      if (action === "delete") {
+        const { error } = await supabase
+          .from("messages")
+          .delete()
+          .eq("id", message.id)
+          .eq("sender_id", user.id);
+
+        if (error) return toast("Ошибка удаления: " + error.message);
+        await loadMessages(currentChat.id);
+      }
+
+      if (action === "react") {
+        const reacts = [...(message.reacts || []), "❤️"];
+
+        const { error } = await supabase
+          .from("messages")
+          .update({ reacts })
+          .eq("id", message.id);
+
+        if (error) return toast("Не удалось поставить реакцию");
+        await loadMessages(currentChat.id);
+      }
+
+      if (action === "forward") {
+        openForwardModal(message);
+      }
+    };
+  });
 }
 
+// ПЕРЕСЫЛКА
+function openForwardModal(message) {
+  const modal = $("forwardModal");
+  if (!modal) return;
+
+  modal.classList.remove("hidden");
+  modal.innerHTML = `
+    <div class="modal-card">
+      <h3>Переслать сообщение</h3>
+      <div id="forwardChatList"></div>
+      <button id="closeForward">Закрыть</button>
+    </div>
+  `;
+
+  const list = $("forwardChatList");
+
+  chats.filter(c => c.id !== currentChat?.id).forEach(chat => {
+    const button = document.createElement("button");
+    button.className = "list-item";
+    button.textContent = chatDisplayName(chat);
+    button.onclick = async () => {
+      const { error } = await supabase
+        .from("messages")
+        .insert({
+          chat_id: chat.id,
+          sender_id: user.id,
+          text: message.text || "",
+          forward_from: chatDisplayName(currentChat)
+        });
+
+      if (error) return toast("Ошибка пересылки: " + error.message);
+
+      modal.classList.add("hidden");
+      toast("Сообщение переслано");
+    };
+    list.appendChild(button);
+  });
+
+  $("closeForward").onclick = () => modal.classList.add("hidden");
+}
+
+// ПРОФИЛЬ
+async function renderProfile() {
+  if (!user) return;
+
+  const { data: profile, error } = await supabase
+    .from("profiles")
+    .select("*")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  if (error) {
+    console.error(error);
+    return;
+  }
+
+  if (!profile) return;
+
+  $("profileNick").textContent = profile.nick || "";
+  $("profileUser").textContent = "@" + (profile.username || "");
+  $("profileMail").textContent = user.email || "";
+
+  if ($("profileAvatar")) {
+    $("profileAvatar").textContent = profile.avatar_url ? "" : initials(profile.nick || "User");
+    if (profile.avatar_url) {
+      $("profileAvatar").style.backgroundImage = `url("${profile.avatar_url}")`;
+      $("profileAvatar").style.backgroundSize = "cover";
+    }
+  }
+
+  if ($("profileCreatedAt")) {
+    $("profileCreatedAt").textContent = profile.created_at
+      ? "Регистрация: " + new Date(profile.created_at).toLocaleDateString("ru-RU")
+      : "";
+  }
+}
+
+// ЗАГРУЗКА АВАТАРА
+$("avatarInput").onchange = async e => {
+  const file = e.target.files?.[0];
+  if (!file || !user) return;
+
+  if (!file.type.startsWith("image/")) {
+    toast("Выберите изображение");
+    return;
+  }
+
+  if (file.size > 3 * 1024 * 1024) {
+    toast("Максимальный размер аватара — 3 МБ");
+    return;
+  }
+
+  const path = `${user.id}/avatar-${Date.now()}`;
+
+  const { data, error } = await supabase
+    .storage
+    .from("avatars")
+    .upload(path, file, { upsert: true });
+
+  if (error) {
+    console.error(error);
+    return toast("Ошибка загрузки аватара");
+  }
+
+  const { data: publicData } = supabase
+    .storage
+    .from("avatars")
+    .getPublicUrl(data.path);
+
+  const { error: updateError } = await supabase
+    .from("profiles")
+    .update({ avatar_url: publicData.publicUrl })
+    .eq("id", user.id);
+
+  if (updateError) return toast("Не удалось сохранить аватар");
+
+  await renderProfile();
+  toast("Аватар обновлён");
+  e.target.value = "";
+};
+
+// ОБНОВЛЕНИЕ ИНТЕРФЕЙСА
+async function renderAll() {
+  await loadChats();
+  await renderProfile();
+}
+
+async function startApp() {
+  const { data } = await supabase.auth.getSession();
+
+  if (data.session?.user) {
+    const ok = await loadProfile(data.session.user);
+    if (ok) await renderAll();
+  } else {
+    showAuth();
+  }
+
+  supabase.auth.onAuthStateChange(async (_event, session) => {
+    if (session?.user && (!user || user.id !== session.user.id)) {
+      const ok = await loadProfile(session.user);
+      if (ok) await renderAll();
+    }
+  });
+}
+
+// =====================================
+// WELLTON — ВНУТРЕННЯЯ ВАЛЮТА WEXHAD
+// =====================================
+
+const WELLTON_GIFTS = [
+  { id: "heart_red", name: "Красное сердце", icon: "❤️", price: 0.1 },
+  { id: "heart_black", name: "Чёрное сердце", icon: "🖤", price: 0.2 },
+  { id: "teddy", name: "Мишка", icon: "🧸", price: 0.7 },
+  { id: "planet", name: "Планета", icon: "🪐", price: 3 },
+  { id: "cigarette", name: "Символ", icon: "🚬", price: 2 }
+];
+
+let welltonBalance = 0;
+let welltonGifts = [];
+let welltonEquipped = null;
+let welltonTimer = null;
+
+function wtToast(message) {
+  if (typeof toast === "function") toast(message);
+}
+
+function wtFormat(value) {
+  return Number(value || 0).toFixed(2).replace(/\.?0+$/, "");
+}
+
+async function wtLoadBalance() {
+  if (!user) return;
+
+  const { data, error } = await supabase
+    .from("wellton_wallets")
+    .select("balance")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (error) {
+    console.error("WellTon balance:", error);
+    return;
+  }
+
+  welltonBalance = Number(data?.balance || 0);
+  wtUpdateBalance();
+}
+
+async function wtLoadGifts() {
+  if (!user) return;
+
+  const { data, error } = await supabase
+    .from("wellton_user_gifts")
+    .select("id,gift_id,purchased_at,equipped")
+    .eq("user_id", user.id)
+    .order("purchased_at", { ascending: false });
+
+  if (error) {
+    console.error("WellTon gifts:", error);
+    return;
+  }
+
+  welltonGifts = data || [];
+  welltonEquipped = welltonGifts.find(g => g.equipped) || null;
+
+  wtRenderGifts();
+  wtRenderProfileCard();
+}
+
+function wtUpdateBalance() {
+  const balance = document.getElementById("wtBalance");
+  if (balance) balance.textContent = wtFormat(welltonBalance) + " WT";
+
+  const profileBalance = document.getElementById("wtProfileBalance");
+  if (profileBalance) {
+    profileBalance.textContent = wtFormat(welltonBalance) + " WellTon";
+  }
+}
+
+function wtCreateInterface() {
+  const app = document.getElementById("appScreen");
+  if (!app || document.getElementById("tabWellTon")) return;
+
+  const nav = document.querySelector(".nav") ||
+    document.querySelector(".nav-bar") ||
+    document.querySelector(".bottom-nav");
+
+  const navParent = nav || document.querySelector(".nav-btn")?.parentElement;
+
+  if (navParent) {
+    const button = document.createElement("button");
+    button.className = "nav-btn";
+    button.dataset.tab = "WellTon";
+    button.textContent = "💎 WellTon";
+    button.onclick = () => wtOpenTab();
+    navParent.appendChild(button);
+  }
+
+  const panel = document.createElement("section");
+  panel.id = "tabWellTon";
+  panel.className = "hidden";
+  panel.style.padding = "16px";
+  panel.innerHTML = `
+    <div style="max-width:650px;margin:auto">
+      <h2>💎 WellTon</h2>
+
+      <div style="
+        padding:20px;
+        border-radius:18px;
+        background:linear-gradient(135deg,#252b48,#151827);
+        margin-bottom:18px
+      ">
+        <div style="opacity:.75">Ваш баланс</div>
+        <div id="wtBalance" style="font-size:30px;font-weight:800">
+          0.00 WT
+        </div>
+        <div style="opacity:.7;font-size:12px">
+          Внутренняя валюта WexHaD
+        </div>
+      </div>
+
+      <h3>⏱ Заработок</h3>
+      <p>За каждые 20 минут активности начисляется 0.2 WellTon.</p>
+      <button id="wtClaim" style="width:100%;padding:12px">
+        Забрать заработанные WellTon
+      </button>
+
+      <h3 style="margin-top:24px">🎁 Подарки</h3>
+      <div id="wtGiftList"></div>
+
+      <h3 style="margin-top:24px">💳 Запрос на покупку</h3>
+      <p>1 WellTon соответствует 10 рублям в расчёте заявки.</p>
+      <p style="font-size:12px;opacity:.7">
+        Это только запрос администратору. Приложение не принимает оплату.
+      </p>
+      <input id="wtRubles" type="number" min="10" step="10"
+        placeholder="Сумма в рублях"
+        style="width:100%;padding:12px;box-sizing:border-box">
+      <button id="wtRequest" style="width:100%;padding:12px;margin-top:8px">
+        Отправить запрос
+      </button>
+
+      <div id="wtAdminPanel" class="hidden">
+        <h3 style="margin-top:24px">🛡 Панель администратора</h3>
+        <button id="wtRefreshRequests">Обновить заявки</button>
+        <div id="wtRequests"></div>
+      </div>
+    </div>
+  `;
+
+  app.appendChild(panel);
+
+  document.getElementById("wtClaim").onclick = wtClaimTime;
+  document.getElementById("wtRequest").onclick = wtRequestPurchase;
+  document.getElementById("wtRefreshRequests").onclick = wtLoadRequests;
+
+  wtRenderGifts();
+}
+
+function wtOpenTab() {
+  document.querySelectorAll(".nav-btn").forEach(b => {
+    b.classList.toggle("active", b.dataset.tab === "WellTon");
+  });
+
+  ["Chats", "Folders", "Profile", "Settings", "WellTon"].forEach(t => {
+    const panel = document.getElementById("tab" + t);
+    if (panel) panel.classList.toggle("hidden", t !== "WellTon");
+  });
+
+  wtRefresh();
+}
+
+function wtRenderGifts() {
+  const box = document.getElementById("wtGiftList");
+  if (!box) return;
+
+  box.replaceChildren();
+
+  WELLTON_GIFTS.forEach(gift => {
+    const owned = welltonGifts.some(g => g.gift_id === gift.id);
+
+    const card = document.createElement("div");
+    card.style.cssText = `
+      display:flex;align-items:center;gap:12px;
+      padding:12px;margin:8px 0;border-radius:14px;
+      background:rgba(128,128,128,.12)
+    `;
+
+    const info = document.createElement("div");
+    info.style.flex = "1";
+    info.innerHTML = `
+      <div style="font-size:24px">${gift.icon}</div>
+      <b>${gift.name}</b>
+      <div style="opacity:.7">${wtFormat(gift.price)} WT</div>
+    `;
+
+    const button = document.createElement("button");
+    button.textContent = owned ? "Есть" : "Купить";
+    button.disabled = owned;
+    button.onclick = () => wtBuyGift(gift);
+
+    card.append(info, button);
+    box.appendChild(card);
+  });
+}
+
+async function wtBuyGift(gift) {
+  if (!user) return;
+
+  if (welltonBalance < gift.price) {
+    return wtToast("Недостаточно WellTon");
+  }
+
+  const { error } = await supabase.rpc("wellton_buy_gift_v1", {
+    p_gift_id: gift.id
+  });
+
+  if (error) {
+    console.error(error);
+    return wtToast("Ошибка покупки: " + error.message);
+  }
+
+  wtToast("Подарок куплен!");
+  await wtRefresh();
+}
+
+async function wtEquipGift(giftId) {
+  const { error } = await supabase.rpc("wellton_equip_gift_v1", {
+    p_gift_id: giftId
+  });
+
+  if (error) {
+    console.error(error);
+    return wtToast("Не удалось надеть подарок: " + error.message);
+  }
+
+  wtToast("Подарок отображается в профиле");
+  await wtRefresh();
+}
+
+function wtRenderProfileCard() {
+  const profile = document.getElementById("tabProfile");
+  if (!profile) return;
+
+  let card = document.getElementById("wtProfileCard");
+
+  if (!welltonBalance && !welltonGifts.length) {
+    card?.remove();
+    return;
+  }
+
+  if (!card) {
+    card = document.createElement("div");
+    card.id = "wtProfileCard";
+    card.style.cssText = `
+      padding:14px;margin:14px 0;border-radius:16px;
+      background:linear-gradient(135deg,#252b48,#151827);
+      color:white
+    `;
+    profile.appendChild(card);
+  }
+
+  const equipped = welltonEquipped
+    ? WELLTON_GIFTS.find(g => g.id === welltonEquipped.gift_id)
+    : null;
+
+  card.innerHTML = `
+    <b>💎 WellTon</b>
+    <div id="wtProfileBalance">${wtFormat(welltonBalance)} WellTon</div>
+    <div style="font-size:25px;margin-top:8px">
+      ${equipped ? equipped.icon : ""}
+    </div>
+    <button id="wtProfileOpen" style="margin-top:8px">
+      Открыть WellTon
+    </button>
+  `;
+
+  document.getElementById("wtProfileOpen").onclick = wtOpenTab;
+}
+
+async function wtClaimTime() {
+  if (!user) return;
+
+  const { data, error } = await supabase.rpc("wellton_claim_time_v1");
+
+  if (error) {
+    console.error(error);
+    return wtToast("Не удалось получить награду: " + error.message);
+  }
+
+  const earned = Number(data || 0);
+
+  if (earned > 0) {
+    wtToast("Начислено " + wtFormat(earned) + " WellTon!");
+  } else {
+    wtToast("Пока недостаточно времени для награды");
+  }
+
+  await wtRefresh();
+}
+
+async function wtPing() {
+  if (!user || document.visibilityState !== "visible") return;
+
+  const { error } = await supabase.rpc("wellton_ping_v1");
+  if (error) console.error("WellTon activity:", error);
+}
+
+function wtStartTimer() {
+  if (welltonTimer) clearInterval(welltonTimer);
+
+  wtPing();
+
+  welltonTimer = setInterval(async () => {
+    if (document.visibilityState !== "visible" || !user) return;
+    await wtPing();
+    await wtClaimTime();
+  }, 60000);
+}
+
+async function wtRequestPurchase() {
+  const input = document.getElementById("wtRubles");
+  const rubles = Number(input?.value);
+
+  if (!Number.isFinite(rubles) || rubles < 10 || rubles % 10 !== 0) {
+    return wtToast("Введите сумму от 10 рублей, кратную 10");
+  }
+
+  const { error } = await supabase.rpc("wellton_request_purchase_v1", {
+    p_rubles: rubles
+  });
+
+  if (error) {
+    console.error(error);
+    return wtToast("Ошибка отправки заявки: " + error.message);
+  }
+
+  input.value = "";
+  wtToast("Заявка отправлена администратору");
+}
+
+async function wtLoadRequests() {
+  const box = document.getElementById("wtRequests");
+  if (!box) return;
+
+  box.textContent = "Загрузка заявок...";
+
+  const { data, error } = await supabase.rpc(
+    "wellton_admin_list_requests_v1"
+  );
+
+  if (error) {
+    console.error(error);
+    box.textContent = "Не удалось загрузить заявки: " + error.message;
+    return;
+  }
+
+  box.replaceChildren();
+
+  (data || []).forEach(request => {
+    const item = document.createElement("div");
+    item.style.cssText = "padding:12px;margin:8px 0;border-radius:12px;background:rgba(128,128,128,.12)";
+
+    const info = document.createElement("div");
+    info.textContent =
+      `${request.nick || request.username || "Пользователь"} — ` +
+      `${request.rubles} ₽ → ${request.wellton} WT (${request.status})`;
+
+    const approve = document.createElement("button");
+    approve.textContent = "Одобрить";
+    approve.onclick = () => wtDecideRequest(request.id, true);
+
+    const reject = document.createElement("button");
+    reject.textContent = "Отклонить";
+    reject.onclick = () => wtDecideRequest(request.id, false);
+
+    item.append(info, approve, reject);
+    box.appendChild(item);
+  });
+
+  if (!data?.length) box.textContent = "Заявок пока нет";
+}
+
+async function wtDecideRequest(id, approve) {
+  const { error } = await supabase.rpc("wellton_admin_decide_request_v1", {
+    p_request_id: id,
+    p_approve: approve
+  });
+
+  if (error) {
+    console.error(error);
+    return wtToast("Ошибка обработки заявки: " + error.message);
+  }
+
+  wtToast(approve ? "Заявка одобрена" : "Заявка отклонена");
+  await wtLoadRequests();
+}
+
+async function wtRefresh() {
+  await wtLoadBalance();
+  await wtLoadGifts();
+
+  const adminPanel = document.getElementById("wtAdminPanel");
+  if (adminPanel) {
+    const { data, error } = await supabase
+      .from("wellton_admins")
+      .select("user_id")
+      .eq("user_id", user.id)
+      .maybeSingle();
+
+    if (!error && data) {
+      adminPanel.classList.remove("hidden");
+    } else {
+      adminPanel.classList.add("hidden");
+    }
+  }
+}
+
+// ПОКАЗ ПОДАРКА РЯДОМ С НИКОМ
+async function wtGetUserGift(userId) {
+  const { data, error } = await supabase
+    .from("wellton_user_gifts")
+    .select("gift_id")
+    .eq("user_id", userId)
+    .eq("equipped", true)
+    .maybeSingle();
+
+  if (error || !data) return "";
+
+  return WELLTON_GIFTS.find(g => g.id === data.gift_id)?.icon || "";
+}
+
+// ЗАПУСК WELLTON
+const wtOriginalStartApp = startApp;
+
+startApp = async function() {
+  await wtOriginalStartApp();
+
+  wtCreateInterface();
+
+  if (user) {
+    await wtRefresh();
+    wtStartTimer();
+  }
+};
+
+supabase.auth.onAuthStateChange((_event, session) => {
+  if (session?.user) {
+    setTimeout(async () => {
+      wtCreateInterface();
+      await wtRefresh();
+      wtStartTimer();
+    }, 500);
+  } else {
+    if (welltonTimer) clearInterval(welltonTimer);
+    welltonTimer = null;
+  }
+});
+
+// СТАРТ ПРИЛОЖЕНИЯ
 startApp();
