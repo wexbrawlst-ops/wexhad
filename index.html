@@ -12,7 +12,7 @@
 <body class="theme-default glass-liquid">
   <div id="wallpaper-backdrop" class="wallpaper-backdrop"></div>
 
-  <!-- ЭКРАН АВТОРИЗАЦИИ / РЕГИСТРАЦИИ -->
+  <!-- ЭКРАН ВХОДА И РЕГИСТРАЦИИ -->
   <div id="auth-modal" class="auth-overlay">
     <div class="auth-card glass-panel">
       <div class="auth-header">
@@ -40,8 +40,8 @@
         </div>
 
         <div class="form-group">
-          <label>Электронная почта</label>
-          <input type="email" id="auth-email" placeholder="name@domain.com" autocomplete="email">
+          <label id="lbl-auth-login">Электронная почта или @username</label>
+          <input type="text" id="auth-email" placeholder="name@domain.com или WexOwner" autocomplete="username">
         </div>
 
         <div class="form-group">
@@ -116,13 +116,12 @@
       <div class="search-box-wrapper">
         <div class="glass-search">
           <span class="search-icon">🔍</span>
-          <input type="text" id="input-chat-search" placeholder="Поиск или точный @username..." autocomplete="off">
-          <button id="btn-clear-search" class="btn-clear-search" style="display: none;">×</button>
+          <input type="text" id="input-chat-search" placeholder="Поиск диалогов..." autocomplete="off">
         </div>
       </div>
 
       <div class="chats-scroll-list" id="chats-list-container">
-        <!-- Диалоги рендерятся скриптом -->
+        <!-- Список чатов рендерится скриптом -->
       </div>
     </aside>
 
@@ -134,7 +133,7 @@
         <div class="empty-state-content">
           <div class="empty-icon-glow">💬</div>
           <h3>Выберите диалог</h3>
-          <p>Общайтесь в реальном времени, делитесь файлами и переводите WellTon в защищенной стеклянной среде</p>
+          <p>Общайтесь в защищенной стеклянной среде с аудиосообщениями, реакциями и переводами WellTon</p>
         </div>
       </div>
 
@@ -160,17 +159,10 @@
           </div>
 
           <div class="chat-header-actions">
-            <button id="btn-pin-chat-toggle" class="btn-header-action" title="Закрепить чат">📌</button>
+            <button id="btn-pin-chat-toggle" class="btn-header-action" title="Закрепить диалог">📌</button>
             <button id="btn-chat-options" class="btn-header-action" title="Опции чата">⋮</button>
           </div>
         </header>
-
-        <!-- ПИН-БАР (ЗАКРЕПЛЕННОЕ СООБЩЕНИЕ В ЧАТЕ) -->
-        <div id="chat-pinned-bar" class="pinned-message-bar" style="display: none;">
-          <div class="pin-indicator-line"></div>
-          <div class="pin-content-text" id="pinned-bar-text">Текст закрепленного сообщения</div>
-          <button id="btn-unpin-msg" class="btn-unpin" title="Открепить">×</button>
-        </div>
 
         <!-- ЛЕНТА СООБЩЕНИЙ -->
         <div class="messages-stream" id="messages-stream">
@@ -188,13 +180,13 @@
         </div>
 
         <!-- ПАНЕЛЬ ВВОДА СООБЩЕНИЙ -->
-        <footer class="chat-input-dock glass-dock">
+        <footer class="chat-input-dock glass-dock" id="chat-input-dock">
           
           <div class="input-actions-left">
             <button id="btn-attach-menu" class="btn-dock-action" title="Вложения и чеки">📎</button>
             <div id="attach-dropdown" class="attach-glass-dropdown" style="display: none;">
               <button id="opt-send-cheque" class="dropdown-item">🎁 Создать чек WellTon</button>
-              <label class="dropdown-item">
+              <label class="dropdown-item" style="cursor: pointer;">
                 🖼️ Отправить фото
                 <input type="file" id="file-input-photo" accept="image/*" style="display: none;">
               </label>
@@ -210,12 +202,13 @@
             <button id="btn-send-message" class="btn-dock-action send-btn" title="Отправить">➤</button>
           </div>
 
+          <!-- ОВЕРЛЕЙ ЗАПИСИ ГОЛОСОВОГО -->
           <div id="voice-recording-ui" class="voice-recording-overlay" style="display: none;">
             <div class="voice-rec-pulse"></div>
             <span class="voice-rec-time" id="voice-rec-timer">00:00</span>
-            <span class="voice-rec-label">Запись голосового...</span>
+            <span class="voice-rec-label">Идет запись...</span>
             <button id="btn-cancel-voice" class="btn-cancel-voice">Отмена</button>
-            <button id="btn-stop-send-voice" class="btn-send-voice">Готово</button>
+            <button id="btn-stop-send-voice" class="btn-send-voice">Отправить</button>
           </div>
         </footer>
 
@@ -224,7 +217,7 @@
 
   </div>
 
-  <!-- МОБИЛЬНАЯ НИЖНЯЯ ПАНЕЛЬ НАВИГАЦИИ -->
+  <!-- МОБИЛЬНАЯ НИЖНЯЯ ПАНЕЛЬ НАВИГАЦИИ (ВИДНА ТОЛЬКО В СПИСКЕ ДИАЛОГОВ) -->
   <nav class="mobile-bottom-nav glass-panel" id="mobile-bottom-nav" style="display: none;">
     <button class="mobile-nav-btn active" data-folder="all">
       <span class="icon">💬</span>
@@ -261,7 +254,7 @@
           <div id="modal-avatar-preview" class="avatar-circle large"></div>
           <div class="avatar-buttons">
             <button id="btn-gen-initials-avatar" class="btn-secondary-sm">Обновить градиент</button>
-            <label class="btn-secondary-sm">
+            <label class="btn-secondary-sm" style="cursor: pointer;">
               Загрузить фото
               <input type="file" id="input-avatar-file" accept="image/*" style="display: none;">
             </label>
@@ -286,28 +279,27 @@
         <div class="settings-section">
           <h4>Стиль интерфейса и стекло</h4>
           <div class="glass-style-selector">
-            <button class="btn-glass-opt active" data-style="liquid">💧 Жидкое стекло</button>
+            <button class="btn-glass-opt active" data-style="liquid">💧 Жидкое</button>
             <button class="btn-glass-opt" data-style="matte">🌫️ Матовое</button>
-            <button class="btn-glass-opt" data-style="solid">⬛ Глухое темное</button>
-            <button class="btn-glass-opt" data-style="amethyst" id="opt-glass-amethyst">🔮 Аметистовое (Prem)</button>
-            <button class="btn-glass-opt" data-style="cyberpunk" id="opt-glass-cyberpunk">⚡ Киберпанк (Prem)</button>
+            <button class="btn-glass-opt" data-style="solid">⬛ Глухое</button>
+            <button class="btn-glass-opt" data-style="amethyst" id="opt-glass-amethyst">🔮 Аметист</button>
+            <button class="btn-glass-opt" data-style="cyberpunk" id="opt-glass-cyberpunk">⚡ Киберпанк</button>
           </div>
         </div>
 
         <div class="settings-section">
-          <h4>Фон приложения (Обои)</h4>
+          <h4>Общие обои приложения (URL)</h4>
           <div class="form-group">
-            <label>Ссылка на фоновое изображение (URL)</label>
             <input type="url" id="settings-global-wallpaper" placeholder="https://images.unsplash.com/...">
           </div>
         </div>
 
         <div class="settings-section">
-          <h4>Приватность и эффекты</h4>
+          <h4>Приватность и звуки</h4>
           <div class="switch-row">
             <div class="switch-text">
-              <span class="switch-title">Показывать меня в поиске</span>
-              <span class="switch-desc">Если выключено, вас смогут найти только по точному @username</span>
+              <span class="switch-title">Показывать в общем поиске</span>
+              <span class="switch-desc">Если выключено, вас найдут только по точному @username</span>
             </div>
             <label class="switch-toggle">
               <input type="checkbox" id="settings-is-discoverable">
@@ -318,7 +310,7 @@
           <div class="switch-row">
             <div class="switch-text">
               <span class="switch-title">Звуки интерфейса (Audio FX)</span>
-              <span class="switch-desc">Приятные стеклянные щелчки отправки и звон монет</span>
+              <span class="switch-desc">Приятные звуки отправки, хрусталя и монет</span>
             </div>
             <label class="switch-toggle">
               <input type="checkbox" id="settings-sound-enabled" checked>
@@ -328,8 +320,8 @@
 
           <div class="switch-row">
             <div class="switch-text">
-              <span class="switch-title">Скрывать точное время «Был(а) в сети»</span>
-              <span class="switch-desc">Отображать для собеседников нейтральный статус «Был(а) недавно»</span>
+              <span class="switch-title">Скрывать время «В сети»</span>
+              <span class="switch-desc">Показывать собеседникам статус «Был(а) недавно»</span>
             </div>
             <label class="switch-toggle">
               <input type="checkbox" id="settings-privacy-lastseen">
@@ -349,7 +341,7 @@
     </div>
   </div>
 
-  <!-- МОДАЛКА: БАНК WELLTON И МАГАЗИН -->
+  <!-- МОДАЛКА: БАНК WELLTON -->
   <div id="modal-wellton" class="modal-overlay" style="display: none;">
     <div class="modal-dialog glass-panel wide">
       <div class="modal-header">
@@ -379,21 +371,18 @@
         <div class="wellton-premium-banner">
           <div class="prem-text">
             <h4>👑 WexHaD Premium</h4>
-            <p>Удвоенная скорость майнинга (x2), сияющий кристалл ✦ возле ника и неоновые премиум-стили стекла!</p>
+            <p>Удвоенный майнинг (x2), сияющий кристалл ✦ возле ника и темы «Аметист» и «Киберпанк»!</p>
           </div>
           <button id="btn-buy-premium" class="btn-premium-action">Активировать (5.0 WT / 30 дн.)</button>
         </div>
 
         <div class="wellton-actions-grid">
           <button id="btn-show-transfer" class="btn-grid-action">💸 Перевести пользователю</button>
-          <button id="btn-show-buy-rub" class="btn-grid-action">💳 Пополнить (Рубли)</button>
         </div>
 
         <div class="wellton-store-section">
-          <h4>Неоновые подарки для профиля</h4>
-          <div class="gifts-grid" id="wellton-gifts-list">
-            <!-- Список подарков рендерится скриптом -->
-          </div>
+          <h4>Неоновые подарки</h4>
+          <div class="gifts-grid" id="wellton-gifts-list"></div>
         </div>
       </div>
     </div>
@@ -407,7 +396,7 @@
         <button class="btn-close-modal" data-close="modal-create-cheque">×</button>
       </div>
       <div class="modal-body-scroll">
-        <p class="modal-desc-sub">Сумма спишется с вашего баланса. Первый участник чата, который нажмет кнопку, моментально получит эти WT!</p>
+        <p class="modal-desc-sub">Сумма спишется с вашего баланса. Первый участник чата, который нажмет кнопку, заберет эти WT!</p>
         <div class="form-group">
           <label>Сумма чека (WT)</label>
           <input type="number" id="input-cheque-amount" step="0.01" min="0.01" placeholder="1.0">
@@ -419,7 +408,7 @@
     </div>
   </div>
 
-  <!-- МОДАЛКА: НОВЫЙ ЧАТ / ПОИСК -->
+  <!-- МОДАЛКА: НОВЫЙ ЧАТ / ПОИСК ЛЮДЕЙ -->
   <div id="modal-new-chat" class="modal-overlay" style="display: none;">
     <div class="modal-dialog glass-panel">
       <div class="modal-header">
@@ -431,9 +420,7 @@
           <label>Поиск по имени или точный @username</label>
           <input type="text" id="input-user-search-dialog" placeholder="@username собеседника..." autocomplete="off">
         </div>
-        <div class="search-results-list" id="users-search-results">
-          <!-- Результаты поиска пользователей -->
-        </div>
+        <div class="search-results-list" id="users-search-results"></div>
       </div>
     </div>
   </div>
@@ -447,23 +434,22 @@
       </div>
       <div class="modal-body-scroll">
         <div class="settings-section">
-          <h4>Индивидуальные обои для этого чата</h4>
+          <h4>Обои для этого чата (URL)</h4>
           <div class="form-group">
             <input type="url" id="input-chat-wallpaper" placeholder="https://images.unsplash.com/...">
           </div>
-          <button id="btn-save-chat-wallpaper" class="btn-secondary-sm">Применить обои</button>
+          <button id="btn-save-chat-wallpaper" class="btn-secondary-sm">Применить к этому чату</button>
         </div>
 
         <div class="settings-section danger-zone">
           <button id="btn-clear-chat-history" class="btn-danger-outline">Очистить историю сообщений</button>
-          <button id="btn-delete-chat" class="btn-danger-outline">Удалить этот чат</button>
+          <button id="btn-delete-chat" class="btn-danger-outline">Удалить чат</button>
           <button id="btn-block-user-toggle" class="btn-danger-solid">Заблокировать собеседника</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Скрипт Supabase и приложения -->
   <script type="module" src="app.js"></script>
 </body>
 </html>
