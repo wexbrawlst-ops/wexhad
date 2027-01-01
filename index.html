@@ -103,7 +103,10 @@
         <div class="mobile-header-user" id="btn-my-profile-mobile">
           <div id="mobile-my-avatar" class="avatar-circle small"></div>
           <div class="mobile-user-greeting">
-            <span class="user-greeting-name" id="label-my-nick">Загрузка...</span>
+            <div class="user-name-badge-row">
+              <span class="user-greeting-name" id="label-my-nick">Загрузка...</span>
+              <span id="badge-my-role" class="badge-owner-tag" style="display: none;">👑 OWNER</span>
+            </div>
             <span class="user-greeting-status" id="label-my-status">онлайн</span>
           </div>
         </div>
@@ -133,7 +136,7 @@
         <div class="empty-state-content">
           <div class="empty-icon-glow">💬</div>
           <h3>Выберите диалог</h3>
-          <p>Общайтесь в защищенной стеклянной среде с аудиосообщениями, реакциями и переводами WellTon</p>
+          <p>Общайтесь в защищенной стеклянной среде с реакциями, переводами WellTon и голосовыми</p>
         </div>
       </div>
 
@@ -179,7 +182,7 @@
           <button id="btn-cancel-reply" class="btn-close-reply">×</button>
         </div>
 
-        <!-- ПАНЕЛЬ ВВОДА СООБЩЕНИЙ -->
+        <!-- ПАНЕЛЬ ВВОДА СООБЩЕНИЙ (ИСПРАВЛЕНА ДЛЯ ТЕЛЕФОНОВ) -->
         <footer class="chat-input-dock glass-dock" id="chat-input-dock">
           
           <div class="input-actions-left">
@@ -202,7 +205,6 @@
             <button id="btn-send-message" class="btn-dock-action send-btn" title="Отправить">➤</button>
           </div>
 
-          <!-- ОВЕРЛЕЙ ЗАПИСИ ГОЛОСОВОГО -->
           <div id="voice-recording-ui" class="voice-recording-overlay" style="display: none;">
             <div class="voice-rec-pulse"></div>
             <span class="voice-rec-time" id="voice-rec-timer">00:00</span>
@@ -217,7 +219,7 @@
 
   </div>
 
-  <!-- МОБИЛЬНАЯ НИЖНЯЯ ПАНЕЛЬ НАВИГАЦИИ (ВИДНА ТОЛЬКО В СПИСКЕ ДИАЛОГОВ) -->
+  <!-- МОБИЛЬНАЯ НИЖНЯЯ ПАНЕЛЬ НАВИГАЦИИ -->
   <nav class="mobile-bottom-nav glass-panel" id="mobile-bottom-nav" style="display: none;">
     <button class="mobile-nav-btn active" data-folder="all">
       <span class="icon">💬</span>
@@ -241,15 +243,24 @@
     </button>
   </nav>
 
-  <!-- МОДАЛКА: ПРОФИЛЬ И НАСТРОЙКИ -->
+  <!-- МОДАЛКА: ПРОФИЛЬ, БАЛАНС И ВИТРИНА ПОДАРКОВ -->
   <div id="modal-profile" class="modal-overlay" style="display: none;">
-    <div class="modal-dialog glass-panel">
+    <div class="modal-dialog glass-panel wide">
       <div class="modal-header">
-        <h3>Настройки профиля</h3>
+        <div class="modal-header-title-box">
+          <h3>Мой Профиль</h3>
+          <span id="profile-modal-owner-badge" class="badge-owner-tag" style="display:none;">👑 OWNER</span>
+        </div>
         <button class="btn-close-modal" data-close="modal-profile">×</button>
       </div>
 
       <div class="modal-body-scroll">
+        <!-- КАРТОЧКА БАЛАНСА В ПРОФИЛЕ -->
+        <div class="profile-balance-strip">
+          <div class="bal-label">💎 Кошелек WellTon:</div>
+          <div class="bal-num"><span id="profile-modal-balance">0.000</span> WT</div>
+        </div>
+
         <div class="profile-avatar-editor">
           <div id="modal-avatar-preview" class="avatar-circle large"></div>
           <div class="avatar-buttons">
@@ -258,6 +269,30 @@
               Загрузить фото
               <input type="file" id="input-avatar-file" accept="image/*" style="display: none;">
             </label>
+          </div>
+        </div>
+
+        <!-- ВИТРИНА ПОДАРКОВ (НАДЕТЬ / СНЯТЬ) -->
+        <div class="settings-section">
+          <h4>Моя витрина подарков <small style="color:var(--text-muted); font-size:11px;">(нажмите, чтобы надеть в ник)</small></h4>
+          <div class="profile-gifts-rack" id="profile-gifts-rack">
+            <button class="gift-rack-btn" data-gift="cigarette" data-emoji="🚬">🚬 Сигарета</button>
+            <button class="gift-rack-btn" data-gift="heart_red" data-emoji="❤️">❤️ Сердце</button>
+            <button class="gift-rack-btn" data-gift="heart_black" data-emoji="🖤">🖤 Темнота</button>
+            <button class="gift-rack-btn" data-gift="teddy" data-emoji="🧸">🧸 Мишка</button>
+            <button class="gift-rack-btn" data-gift="planet" data-emoji="🪐">🪐 Сатурн</button>
+          </div>
+        </div>
+
+        <!-- ЦВЕТНЫЕ РАЗНОЦВЕТНЫЕ НИКИ -->
+        <div class="settings-section">
+          <h4>Разноцветный неоновый ник <span class="badge-cost">1.0 WT (Owner: Бесплатно)</span></h4>
+          <div class="nick-gradients-grid">
+            <button class="btn-nick-gradient grad-rainbow" data-grad="grad-rainbow">🌈 Радужная волна</button>
+            <button class="btn-nick-gradient grad-gold" data-grad="grad-gold">🔥 Золотой огонь</button>
+            <button class="btn-nick-gradient grad-cyber" data-grad="grad-cyber">⚡ Киберпанк</button>
+            <button class="btn-nick-gradient grad-neon" data-grad="grad-neon">🟢 Изумруд</button>
+            <button class="btn-nick-gradient grad-none" data-grad="">Стандартный</button>
           </div>
         </div>
 
@@ -288,7 +323,7 @@
         </div>
 
         <div class="settings-section">
-          <h4>Общие обои приложения (URL)</h4>
+          <h4>Общие обои (URL)</h4>
           <div class="form-group">
             <input type="url" id="settings-global-wallpaper" placeholder="https://images.unsplash.com/...">
           </div>
@@ -314,17 +349,6 @@
             </div>
             <label class="switch-toggle">
               <input type="checkbox" id="settings-sound-enabled" checked>
-              <span class="slider"></span>
-            </label>
-          </div>
-
-          <div class="switch-row">
-            <div class="switch-text">
-              <span class="switch-title">Скрывать время «В сети»</span>
-              <span class="switch-desc">Показывать собеседникам статус «Был(а) недавно»</span>
-            </div>
-            <label class="switch-toggle">
-              <input type="checkbox" id="settings-privacy-lastseen">
               <span class="slider"></span>
             </label>
           </div>
@@ -425,7 +449,7 @@
     </div>
   </div>
 
-  <!-- МОДАЛКА: ОПЦИИ ЧАТА (ОБОИ, ОЧИСТКА, УДАЛЕНИЕ, БЛОКИРОВКА) -->
+  <!-- МОДАЛКА: ОПЦИИ ЧАТА -->
   <div id="modal-chat-options" class="modal-overlay" style="display: none;">
     <div class="modal-dialog glass-panel">
       <div class="modal-header">
