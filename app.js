@@ -697,7 +697,6 @@ function openForward(msg) {
     item.innerHTML = `
       <div class="avatar">${esc(c.icon || initials(c.name))}</div>
       <div class="name">${esc(c.name)}</div>`;
-
     item.onclick = async () => {
       const { error } = await supabase
         .from("messages")
@@ -732,13 +731,42 @@ $("closeForward").onclick = () => {
 $("newChatBtn").onclick = () => $("newModal").classList.remove("hidden");
 $("closeNew").onclick = () => $("newModal").classList.add("hidden");
 
+// ПОЛУЧЕНИЕ ID АВТОРИЗОВАННОГО ПОЛЬЗОВАТЕЛЯ
+async function getCurrentUserId() {
+  const { data, error } = await supabase.auth.getUser();
+
+  if (error) {
+    console.error("AUTH USER ERROR:", error);
+    toast("Ошибка авторизации: " + error.message);
+    return null;
+  }
+
+  if (!data.user) {
+    toast("Ты не авторизован. Войди в аккаунт заново.");
+    return null;
+  }
+
+  user = {
+    ...user,
+    id: data.user.id,
+    mail: data.user.email
+  };
+
+  return data.user.id;
+}
+
 // СОЗДАНИЕ ЛИЧНОГО ЧАТА
 async function createPersonalChat(username) {
+  if (!user) return toast("Сначала войди в аккаунт");
+
+  const currentUserId = await getCurrentUserId();
+  if (!currentUserId) return;
+
   username = username.trim().replace(/^@/, "").toLowerCase();
 
   if (!username) return;
 
-  if (username === user.username.toLowerCase()) {
+  if (username === (user.username || "").toLowerCase()) {
     return toast("Нельзя создать чат с самим собой");
   }
 
@@ -755,11 +783,10 @@ async function createPersonalChat(username) {
 
   if (!profile) return toast("Пользователь не найден");
 
-  // Проверяем существующие общие чаты
   const { data: myMemberships, error: myError } = await supabase
     .from("chat_member")
     .select("chat_id")
-    .eq("user_id", user.id);
+    .eq("user_id", currentUserId);
 
   if (myError) {
     console.error(myError);
@@ -789,20 +816,20 @@ async function createPersonalChat(username) {
     }
   }
 
-  // Создаём чат
+  // Создаём чат с ID из Supabase Auth
   const { data: newChat, error: chatError } = await supabase
     .from("chats")
     .insert({
       type: "chat",
       name: profile.nick || profile.username,
       icon: "💬",
-      created_by: user.id
+      created_by: currentUserId
     })
     .select()
     .single();
 
   if (chatError) {
-    console.error(chatError);
+    console.error("CREATE CHAT ERROR:", chatError);
     return toast("Ошибка создания чата: " + chatError.message);
   }
 
@@ -810,7 +837,7 @@ async function createPersonalChat(username) {
   const { error: selfError } = await supabase
     .from("chat_member")
     .insert({
-      user_id: user.id,
+      user_id: currentUserId,
       chat_id: newChat.id
     });
 
@@ -840,6 +867,11 @@ async function createPersonalChat(username) {
 
 // СОЗДАНИЕ ГРУПП И КАНАЛОВ
 async function createGroupOrChannel(type, name) {
+  if (!user) return toast("Сначала войди в аккаунт");
+
+  const currentUserId = await getCurrentUserId();
+  if (!currentUserId) return;
+
   const icon = type === "group" ? "👥" : "📣";
 
   const { data: newChat, error } = await supabase
@@ -848,20 +880,20 @@ async function createGroupOrChannel(type, name) {
       type,
       name,
       icon,
-      created_by: user.id
+      created_by: currentUserId
     })
     .select()
     .single();
 
   if (error) {
-    console.error(error);
+    console.error("CREATE GROUP ERROR:", error);
     return toast("Ошибка создания: " + error.message);
   }
 
   const { error: memberError } = await supabase
     .from("chat_member")
     .insert({
-      user_id: user.id,
+      user_id: currentUserId,
       chat_id: newChat.id
     });
 
@@ -989,7 +1021,6 @@ async function openOtherProfile() {
   $("otherProfileModal").classList.remove("hidden");
 }
 
-// Нажатие на шапку чата открывает профиль
 $("chatName").style.cursor = "pointer";
 $("chatAvatar").style.cursor = "pointer";
 $("chatName").onclick = openOtherProfile;
