@@ -1,4 +1,6 @@
-
+window.onerror = function(message, source, line) {
+  alert("Ошибка: " + message + "\nСтрока: " + line);
+};
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const supabase = createClient(
